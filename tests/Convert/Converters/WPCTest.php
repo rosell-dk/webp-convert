@@ -83,6 +83,8 @@ class WPCTest extends CompatibleTestCase
         $this->addToAssertionCount(1);
     }
 
+    /*
+    Disabled - api v.0 is no longer supported
     public function testApi0()
     {
         if (empty(getenv('WEBPCONVERT_WPC_API_URL'))) {
@@ -108,9 +110,8 @@ class WPCTest extends CompatibleTestCase
         ];
 
         $this->assertTrue(self::tryThis($this, $source, $options));
-
-
     }
+    */
 
     public function testApi1()
     {
