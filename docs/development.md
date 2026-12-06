@@ -77,3 +77,24 @@ Before releasing:
 When releasing:
 - update the [webp-convert-concat](https://github.com/rosell-dk/webp-convert-concat) library
 - consider updating the require in the composer file in libraries that uses webp-convert (ie `webp-convert-cloud-service` and `webp-express`)
+
+
+## Running tests in Docker
+
+Here is how to set up:
+
+### Setting the docker image up
+cd into folder and run the following to build an image:
+```bash
+docker build -t webp-convert-dev .
+```
+
+Run composer install:
+```bash
+docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer install
+```
+
+### Running the unit tests in docker
+```bash
+docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
+```

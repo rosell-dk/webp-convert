@@ -8,3 +8,4 @@ composer.phar
 /build
 coverage.clover
 .phpunit.result.cache
+.env

@@ -76,14 +76,12 @@ class ServeFileTest extends TestCase
 
         $result = self::callServeWithThrow($filename, 'image/webp', []);
 
-        // Test that content of file was send to output
-        $isWindows = preg_match('/^win/i', PHP_OS);
-        if ($isWindows) {
-            $this->assertEquals("text\r\n", $result);
-        } else {
-            $this->assertEquals("text\n", $result);
-
-        }
+        // Test that content of file was send to output.
+        // We accept two styles of line endings
+        $this->assertTrue(
+            $result === "text\n" || $result === "text\r\n",
+            'Unexpected result: ' . var_export($result, true)
+        );
 
         $headers = MockedHeader::getHeaders();
         $this->assertGreaterThanOrEqual(1, MockedHeader::getNumHeaders());
@@ -149,12 +147,11 @@ class ServeFileTest extends TestCase
         $result = self::callServeWithThrow($filename, 'image/webp', $options);
 
         // Test that content of file was send to output
-        $isWindows = preg_match('/^win/i', PHP_OS);
-        if ($isWindows) {
-            $this->assertEquals("text\r\n", $result);
-        } else {
-            $this->assertEquals("text\n", $result);
-        }
+        $this->assertTrue(
+            $result === "text\n" || $result === "text\r\n",
+            'Unexpected result: ' . var_export($result, true)
+        );
+
 
         // Test that headers were set as expected
         // We actually expect that none are added.
