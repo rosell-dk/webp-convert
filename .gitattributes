@@ -9,3 +9,5 @@
 /phpdox.xml                     export-ignore
 /phpstan.neon                   export-ignore
 /phpunit.xml.dist               export-ignore
+/wrangler.jsonc                 export-ignore
+/Dockerfile                     export-ignore
