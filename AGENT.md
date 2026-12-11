@@ -1,0 +1,201 @@
+# AGENT.md
+
+Guidance for AI agents working in the **webp-convert** repository.
+
+## Project at a glance
+
+`rosell-dk/webp-convert` is a Composer library that converts **JPEG and PNG to WebP** with PHP. It also contains helpers for serving converted images with correct headers and fallback behaviour.
+
+- Package: `rosell-dk/webp-convert`
+- Namespace: `WebPConvert\` (PSR-4, maps to `src/`)
+- Tests namespace: `WebPConvert\Tests\` (PSR-4, maps to `tests/`)
+- License: MIT
+- PHP constraint: `^5.6 | ^7.0 | ^8.0`
+
+The package is still installed on PHP 5.6-era systems. Keep `src/` syntax compatible with PHP 5.6 (no scalar parameter/return types, null coalescing, arrow functions, typed properties, etc.) unless the maintainer explicitly relaxes that requirement. Current CI primarily exercises modern PHP versions.
+
+## Important: image-convert is a parallel fork
+
+A newer, work-in-progress repository called **image-convert** generalises this codebase to convert between arbitrary image formats (WebP, PNG, JPEG, AVIF, ...):
+
+- Upstream: <https://github.com/rosell-dk/image-convert>
+- Local checkout in this workspace: `C:\code\php-libraries\image-convert`
+- Namespace/package: `ImageConvert\` / `rosell-dk/image-convert`
+
+Because image-convert was forked from webp-convert, **most bugs found in shared webp-convert code also exist in image-convert**. When fixing a bug here, check whether the same fix belongs in the fork and port it there as a separate change.
+
+Shared areas that usually need mirroring:
+
+- `src/Convert/Converters/AbstractConverter.php`
+- `src/Convert/Converters/BaseTraits/`
+- `src/Convert/Converters/ConverterTraits/`
+- Most individual converters and `ConverterFactory`
+- `src/Convert/Exceptions/`
+- `src/Helpers/` (`MimeType`, `PathChecker`, `Sanitize`, `JpegQualityDetector`, ...)
+- `src/Options/`
+- `src/Loggers/`
+- Relevant parts of `src/Serve/`
+- Corresponding tests
+
+When porting between the repositories:
+
+- Rename `WebPConvert\` ↔ `ImageConvert\`, `WebPConvert` ↔ `ImageConvert`, and `WebPConvertException` ↔ `ImageConvertException`.
+- Environment/constant prefixes differ: `WEBPCONVERT_*` here vs `IMAGECONVERT_*` in image-convert.
+- Do not blindly copy webp-specific restrictions. image-convert intentionally supports more source/target formats and has different input/output validation.
+- Bugs in genuinely webp-only behaviour (`.webp` destination enforcement, WebP encoding options, WebP serving) may not apply to image-convert at all.
+- Run the relevant tests in **both** repositories after porting.
+
+Key differences to respect in image-convert (do not accidentally copy these webp-only constraints there):
+
+- `InputValidator` allows more mime types than webp-convert's JPEG/PNG-only list.
+- `PathChecker` does not require a `.webp` destination; it accepts several recognised output extensions.
+- `AbstractConverter` tracks `$sourceType` / `$destinationType` and passes them to `checkConvertability($sourceType, $destinationType)`.
+- `Convert/QuickCheck.php` rejects converter/format combinations that are unsupported in the fork.
+- `StandardOptions/` replaces webp-convert's single general option set with format-specific option groups.
+- image-convert tests include AVIF fixtures and extra generated image files.
+
+## Common commands
+
+Install dependencies first (`vendor/` is not committed):
+
+```bash
+composer install
+```
+
+Run the test suite:
+
+```bash
+composer test          # PHPUnit with coverage; writes to build/
+composer test-no-cov   # faster, no coverage
+```
+
+Run a single test file:
+
+```bash
+vendor/bin/phpunit tests/Convert/Converters/GdTest.php
+# or, using the Composer script:
+composer phpunit tests/Convert/Converters/GdTest.php
+```
+
+Static analysis and style:
+
+```bash
+composer phpstan       # PHPStan level 4
+composer phpcs-all     # PSR-2 check of src/
+composer phpcbf src    # auto-fix where possible
+composer ci            # test + phpcs + composer validate + phpstan
+```
+
+Docker alternative:
+
+```bash
+docker build -t webp-convert-dev .
+docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer install
+docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
+```
+
+Before finishing a change, at minimum run the focused test file plus `composer phpcs-all`. Run `composer ci` for larger or riskier changes.
+
+## Repository layout
+
+```text
+src/
+  WebPConvert.php                 Public convenience API: convert() and serveConverted()
+  Convert/
+    ConverterFactory.php          Converts converter ids/class names into instances
+    Converters/
+      AbstractConverter.php       Lifecycle, validation, logging, error wrapping
+      Stack.php                   Tries converters in order until one succeeds
+      Cwebp.php, Vips.php, ...    Concrete conversion strategies
+      BaseTraits/                 Shared option, logger, warning, destination logic
+      ConverterTraits/            Exec, cURL/cloud, encoding-auto behaviour
+      Binaries/                   Bundled cwebp executables
+    Exceptions/                   Conversion-specific exception hierarchy
+    Helpers/                      JPEG quality detection, PHP ini sizes
+  Exceptions/                     Top-level exception hierarchy
+  Helpers/                        Mime type, input/path validation, sanitising
+  Loggers/                        BaseLogger, BufferLogger, EchoLogger
+  Options/                        Declarative option objects, validation, definitions
+  Serve/                          Serving converted files, headers, reports
+docs/                             User and developer documentation (v1.3 and v2.0)
+tests/                            PHPUnit tests, fixtures, exposers, fake converters
+```
+
+## Conversion flow
+
+1. `WebPConvert::convert($source, $destination, $options, $logger)` is the public entry point.
+2. If `$options['converter']` is set, it instantiates that converter directly via `ConverterFactory`.
+3. Otherwise it calls `Stack::convert()`, which tries the configured converter stack in priority order.
+4. `Stack` passes explicitly set options down and catches converter-specific failures so the next converter can be tried.
+5. `AbstractConverter::__construct()` validates source/destination, sets up logging and merges options.
+6. `AbstractConverter::doConvert()` calls `doConvertImplementation()`, which:
+   - activates the warning logger;
+   - validates options;
+   - creates/checks the destination folder;
+   - runs `checkOperationality()` and `checkConvertability()`;
+   - calls `runActualConvert()`;
+   - verifies the destination exists and is non-empty.
+7. Concrete converters implement `doActualConvert()`.
+8. `EncodingAutoTrait` overrides `runActualConvert()` for converters that support lossless output: when `encoding = auto`, it performs both lossy and lossless conversions and keeps the smaller file.
+
+Errors are wrapped in `ConversionFailedException` subclasses. `Stack` only throws at the end, after all converters have failed. Preserve this behaviour unless intentionally changing the API.
+
+## Option system
+
+- Options are declared with `OptionFactory::createOptions([...])`, not as ad-hoc arrays in converters.
+- General options live in `src/Convert/Converters/BaseTraits/OptionsTrait.php`.
+- Converter-specific options are returned by `getUniqueOptions($imageType)`.
+- `Options` performs type/value validation and supplies defaults.
+- `setProvidedOptions()` merges:
+  - defaults;
+  - `jpeg` / `png` sub-arrays, depending on source mime type;
+  - converter-prefixed options such as `cwebp-quality`;
+  - unknown keys, which become `GhostOption` instances and are still passed through the stack.
+- Declare options with `title`, `description`, `default`, validation constraints and `ui` metadata. GUI consumers rely on `WebPConvert::getConverterOptionDefinitions()`.
+- Mark secrets with `sensitive => true`.
+- When adding an option, update docs under `docs/v2.0/converting/options.md` and add tests where behaviour is non-trivial.
+
+## Input and filesystem invariants
+
+- Sources must be JPEG or PNG; `InputValidator` rejects other mime types.
+- Paths must be absolute, non-empty, and must not contain stream wrappers (`phar://`, `php://`, ...) or control characters.
+- The source must exist and must not be a directory.
+- The destination must not be a directory and **must end in `.webp`** (`PathChecker::checkDestinationPath()`).
+- Existing destinations are removed before conversion.
+- Destination folders are created recursively when missing.
+- Keep the security checks in `PathChecker` intact. Tests deliberately cover stream wrappers, `.htaccess` protection and path handling.
+
+## Coding conventions
+
+- Follow PSR-2 as enforced by `phpcs-ruleset.xml`; `composer phpcs-all` is authoritative.
+- Use PSR-4 and keep namespaces/directories aligned.
+- Short array syntax, 4-space indentation, one class per file.
+- Do not add `declare(strict_types=1)` or PHP 7+ syntax to `src/` while PHP 5.6 support remains advertised.
+- Keep exception types and messages consistent with existing patterns.
+- Prefer small, surgical changes over broad refactors; this is a mature library with many downstream users (WordPress/WebP Express, Drupal, etc.).
+- Do not commit `vendor/`, `composer.lock`, `build/`, coverage output, or generated `.webp` fixtures (see `.gitignore`).
+- The library version is announced in `AbstractConverter::__construct()` (`WebP Convert 2.9.0 ignited`). Update it as part of the release process.
+
+## Testing notes
+
+- Tests extend `PHPUnit\Framework\TestCase` directly, or `WebPConvert\Tests\CompatibleTestCase` when cross-PHPUnit compatibility helpers are needed.
+- `tests/BaseExposer.php` exposes private/protected members for focused unit tests.
+- `tests/Convert/Converters/ConverterTestHelper.php` contains shared scenarios (successful conversion, invalid destination, missing target, etc.).
+- `tests/Convert/TestConverters/` contains fake converters such as `SuccessGuaranteedConverter` and `FailureGuaranteedConverter`; use them to test stack behaviour without external binaries.
+- `tests/Convert/Converters/pretend.inc` simulates missing functions/extensions. It is included at the bottom of relevant test files and must be reset with `reset_pretending()`.
+- Real converter tests skip or adapt when an extension/binary is unavailable; keep that graceful behaviour.
+- External-service tests use environment variables:
+  - `WEBPCONVERT_EWWW_API_KEY`
+  - `WEBPCONVERT_WPC_API_URL`, `WEBPCONVERT_WPC_API_KEY` (and `..._API0` variants)
+- Fixtures live in `tests/images/`; generated outputs use the source filename plus an extension (for example `test.jpg.webp`).
+- Clean up generated files or rely on the ignored patterns; do not add binary artefacts to commits.
+
+## Documentation and release
+
+- Developer setup: `docs/development.md`
+- Converting guide: `docs/v2.0/converting/introduction-for-converting.md`
+- Full option reference: `docs/v2.0/converting/options.md`
+- Serving guide: `docs/v2.0/serving/introduction-for-serving.md`
+- Older v1.3 docs are historical; prefer v2.0 where it exists.
+- CI workflows live in `.github/workflows/`. Many are manually triggered or scheduled; a green local `composer ci` is the best signal before pushing.
+- When releasing, update the version string in `AbstractConverter.php`, make sure CI is green, and consider follow-up updates in dependent libraries (`webp-express`, `webp-convert-cloud-service`, `webp-convert-concat`).
