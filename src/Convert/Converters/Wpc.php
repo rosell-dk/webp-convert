@@ -94,6 +94,18 @@ class Wpc extends AbstractConverter
                    'display' => "option('wpc-api-version') >= 1"
                ]
             ]],
+            ['require-public-ip', 'boolean', [
+              'title' => 'Require public IP',
+              'description' =>
+                 'If enabled, private IPs will be rejected. A DNS lookup is performed to ' .
+                 'get the IP, in order to settle if its public. So it brings some overhead, ' .
+                 'although it is small compared to an image conversion',
+              'default' => false,
+              'ui' => [
+                  'component' => 'checkbox',
+                  'advanced' => true,
+              ]
+            ]],
         ]);
 
         /*return [
@@ -178,6 +190,93 @@ class Wpc extends AbstractConverter
         return '';
     }
 
+    /**
+     * Check if an IP is public
+     *
+     * @param string $ip
+     * @return bool
+     */
+    private static function isPublicIp($ip)
+    {
+        return filter_var(
+            $ip,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        ) !== false;
+    }
+
+    /**
+     * Resolve a URL to its IP addresses
+     *
+     * @param string $url
+     * @return array
+     */
+    private static function urlToIps($url)
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if (!$host) {
+            return [];
+        }
+
+        // URL already contains an IP
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return [$host];
+        }
+
+        $records = dns_get_record($host, DNS_A | DNS_AAAA);
+
+        if ($records === false) {
+            return [];
+        }
+
+        $ips = [];
+
+        foreach ($records as $record) {
+            if (isset($record['ip'])) {
+                $ips[] = $record['ip'];
+            }
+
+            if (isset($record['ipv6'])) {
+                $ips[] = $record['ipv6'];
+            }
+        }
+
+        return array_unique($ips);
+    }
+
+    /**
+     * Check if a URL resolves to a public IP
+     *
+     * @param string $url
+     * @return bool
+     */
+    private static function checkIfUrlIsPublicIp($url)
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if ($host === false || $host === null) {
+            return false;
+        }
+
+        if (strcasecmp($host, 'localhost') === 0) {
+            return false;
+        }
+
+        $ips = self::urlToIps($url);
+
+        if (empty($ips)) {
+            return false;
+        }
+
+        foreach ($ips as $ip) {
+            if (!self::isPublicIp($ip)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * Check operationality of Wpc converter.
@@ -187,7 +286,6 @@ class Wpc extends AbstractConverter
      */
     public function checkOperationality()
     {
-
         $options = $this->options;
 
         $apiVersion = $options['api-version'];
@@ -203,6 +301,19 @@ class Wpc extends AbstractConverter
                 'Missing URL. You must install Webp Convert Cloud Service on a server, ' .
                 'or the WebP Express plugin for Wordpress - and supply the url.'
             );
+        }
+
+        $parts = parse_url($this->getApiUrl());
+        if (!isset($parts['scheme']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            throw new ConverterNotOperationalException('API URL must use HTTP or HTTPS');
+        }
+
+        if ($options['require-public-ip']) {
+            if (!self::checkIfUrlIsPublicIp($this->getApiUrl())) {
+                throw new ConverterNotOperationalException(
+                    'API URL must be public IP (as WPC has been configured to disallow private IPs)'
+                );
+            }
         }
 
         if ($apiVersion == 0) {
@@ -323,6 +434,9 @@ class Wpc extends AbstractConverter
     protected function doActualConvert()
     {
         $ch = self::initCurl();
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
 
         //$this->logLn('api url: ' . $this->getApiUrl());
 
@@ -330,7 +444,6 @@ class Wpc extends AbstractConverter
             CURLOPT_URL => $this->getApiUrl(),
             CURLOPT_POST => 1,
             CURLOPT_POSTFIELDS => $this->createPostData(),
-            CURLOPT_BINARYTRANSFER => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HEADER => false,
             CURLOPT_SSL_VERIFYPEER => false
@@ -346,7 +459,7 @@ class Wpc extends AbstractConverter
         // Check if we got a 404
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if ($httpCode == 404) {
-            curl_close($ch);
+            self::closeCurl($ch);
             throw new ConversionFailedException(
                 'WPC was not found at the specified URL - we got a 404 response.'
             );
@@ -365,7 +478,7 @@ class Wpc extends AbstractConverter
         // Images has application/octet-stream.
         // Verify that we got an image back.
         if (curl_getinfo($ch, CURLINFO_CONTENT_TYPE) != 'application/octet-stream') {
-            curl_close($ch);
+            self::closeCurl($ch);
 
             if (substr($response, 0, 1) == '{') {
                 $responseObj = json_decode($response, true);
@@ -406,7 +519,7 @@ class Wpc extends AbstractConverter
         }
 
         $success = file_put_contents($this->destination, $response);
-        curl_close($ch);
+        self::closeCurl($ch);
 
         if (!$success) {
             throw new ConversionFailedException('Error saving file. Check file permissions');

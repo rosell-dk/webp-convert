@@ -33,6 +33,11 @@ composer phpunit tests/Convert/Converters/WPCTest.php
 composer phpunit tests/Serve/ServeConvertedTest.php
 ```
 
+**Running tests in Docker**
+- Set up the docker image (follow instructions further down in this readme)
+- ```docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test```
+
+
 
 ## Coding styles
 WebPConvert complies with the [PSR-2](https://www.php-fig.org/psr/psr-2/) coding standard.
@@ -77,3 +82,21 @@ Before releasing:
 When releasing:
 - update the [webp-convert-concat](https://github.com/rosell-dk/webp-convert-concat) library
 - consider updating the require in the composer file in libraries that uses webp-convert (ie `webp-convert-cloud-service` and `webp-express`)
+
+
+
+### Setting the docker image up
+cd into folder and run the following to build an image:
+```bash
+docker build -t webp-convert-dev .
+```
+
+Run composer install:
+```bash
+docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer install
+```
+
+### Running the unit tests in docker
+```bash
+docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
+```
