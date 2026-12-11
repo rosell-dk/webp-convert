@@ -98,7 +98,7 @@ Before finishing a change, at minimum run the focused test file plus `composer p
 
 ## Working on issues
 
-Use this workflow for bug reports and compatibility issues:
+Use this workflow for bug reports and compatibility issues. Only do one step at the time
 
 1. **Analyse first.** Read the issue and any linked issues. Locate the failing code using the description or stack trace, check when it was introduced (`git log` / `git blame`), and verify the problem with the relevant PHP version. Determine the blast radius and whether the same bug exists in `image-convert`.
 2. **Comment the findings on the issue.** Post a concise analysis covering the root cause, relevant files and lines, verification performed, user-facing impact, and proposed fix direction.
