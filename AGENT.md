@@ -96,6 +96,28 @@ docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
 
 Before finishing a change, at minimum run the focused test file plus `composer phpcs-all`. Run `composer ci` for larger or riskier changes.
 
+## Working on issues
+
+Use this workflow for bug reports and compatibility issues:
+
+1. **Analyse first.** Read the issue and any linked issues. Locate the failing code using the description or stack trace, check when it was introduced (`git log` / `git blame`), and verify the problem with the relevant PHP version. Determine the blast radius and whether the same bug exists in `image-convert`.
+2. **Comment the findings on the issue.** Post a concise analysis covering the root cause, relevant files and lines, verification performed, user-facing impact, and proposed fix direction.
+3. **Add or update a regression test first if appropriate.** Run it and confirm it fails for the right reason (red) before fixing. If the bug cannot be reproduced on the test runtime, for example a PHP 5.6 parse error while tests run on PHP 8, add a source-level guard such as `tests/Php56CompatibilityTest.php`.
+4. **Fix the code.** Make the smallest change that addresses the root cause, preserve existing behaviour, keep `src/` PHP 5.6-compatible, and follow the surrounding style.
+5. **Verify.** Run the focused test file and `composer phpcs-all`. For compatibility fixes also lint `src/` with PHP 5.6; for broader changes run `composer ci`.
+6. **Stage, do not commit.** Stage only the relevant files and propose a commit message. Do not create the commit unless explicitly asked.
+7. **Mirror when needed.** If the affected code is shared with `image-convert`, apply the corresponding fix there as a separate change.
+
+Useful commands:
+
+```bash
+# Post analysis to an issue (requires an authenticated GitHub CLI)
+gh issue comment <number> --repo rosell-dk/webp-convert --body-file <file>
+
+# Lint all production code with PHP 5.6
+docker run --rm -v "${PWD}:/app" -w /app php:5.6-cli sh -c 'find src -name "*.php" -print0 | xargs -0 -n1 php -l'
+```
+
 ## Repository layout
 
 ```text

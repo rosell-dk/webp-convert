@@ -190,7 +190,13 @@ class Wpc extends AbstractConverter
         return '';
     }
 
-    private static function isPublicIp(string $ip): bool
+    /**
+     * Check if an IP is public
+     *
+     * @param string $ip
+     * @return bool
+     */
+    private static function isPublicIp($ip)
     {
         return filter_var(
             $ip,
@@ -199,7 +205,13 @@ class Wpc extends AbstractConverter
         ) !== false;
     }
 
-    private static function urlToIps(string $url): array
+    /**
+     * Resolve a URL to its IP addresses
+     *
+     * @param string $url
+     * @return array
+     */
+    private static function urlToIps($url)
     {
         $host = parse_url($url, PHP_URL_HOST);
 
@@ -233,7 +245,13 @@ class Wpc extends AbstractConverter
         return array_unique($ips);
     }
 
-    private static function checkIfUrlIsPublicIp(string $url): bool
+    /**
+     * Check if a URL resolves to a public IP
+     *
+     * @param string $url
+     * @return bool
+     */
+    private static function checkIfUrlIsPublicIp($url)
     {
         $host = parse_url($url, PHP_URL_HOST);
 
