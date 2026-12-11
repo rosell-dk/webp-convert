@@ -267,12 +267,6 @@ abstract class AbstractConverter
                 throw new ConversionFailedException('Destination file was completely empty');
             }
 
-        if (!@file_exists($destination)) {
-            throw new ConversionFailedException('Destination file is not there: ' . $destination);
-        } elseif (@filesize($destination) === 0) {
-            unlink($destination);
-            throw new ConversionFailedException('Destination file was completely empty');
-        } else {
             if (!isset($this->options['_suppress_success_message'])) {
                 $this->ln();
                 $this->log('Converted image in ' . round((microtime(true) - $beginTime) * 1000) . ' ms');
