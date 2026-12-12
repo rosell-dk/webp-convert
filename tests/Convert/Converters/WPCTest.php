@@ -234,9 +234,14 @@ class WPCTest extends CompatibleTestCase
         ));
 
         // Urls that hold an IP require no lookup, so they can be checked without touching dns
-        $this->assertEquals(['203.0.113.10'], $wpcExposer->getPublicIpsOfUrl('https://203.0.113.10/wpc.php'));
+        $this->assertEquals(['8.8.8.8'], $wpcExposer->getPublicIpsOfUrl('https://8.8.8.8/wpc.php'));
+        $this->assertEquals(
+            ['2606:4700::1111'],
+            $wpcExposer->getPublicIpsOfUrl('https://[2606:4700::1111]/wpc.php')
+        );
         $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://127.0.0.1/wpc.php'));
         $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://192.168.0.1/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://[::1]/wpc.php'));
         $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://localhost/wpc.php'));
     }
 
@@ -249,29 +254,32 @@ class WPCTest extends CompatibleTestCase
 
         // The host is pinned to the checked IPs, on the port that the request will use
         $this->assertEquals(
-            ['example.com:443:203.0.113.10'],
-            $wpcExposer->createResolveOption('https://example.com/wpc.php', ['203.0.113.10'])
+            ['example.com:443:8.8.8.8'],
+            $wpcExposer->createResolveOption('https://example.com/wpc.php', ['8.8.8.8'])
         );
         $this->assertEquals(
-            ['example.com:80:203.0.113.10'],
-            $wpcExposer->createResolveOption('http://example.com/wpc.php', ['203.0.113.10'])
+            ['example.com:80:8.8.8.8'],
+            $wpcExposer->createResolveOption('http://example.com/wpc.php', ['8.8.8.8'])
         );
         $this->assertEquals(
-            ['example.com:8080:203.0.113.10'],
-            $wpcExposer->createResolveOption('https://example.com:8080/wpc.php', ['203.0.113.10'])
+            ['example.com:8080:8.8.8.8'],
+            $wpcExposer->createResolveOption('https://example.com:8080/wpc.php', ['8.8.8.8'])
         );
 
         // All the checked IPs are pinned, so curl can move on to the next, if one is unreachable
         $this->assertEquals(
-            ['example.com:443:203.0.113.10,2001:db8::1'],
-            $wpcExposer->createResolveOption('https://example.com/wpc.php', ['203.0.113.10', '2001:db8::1'])
+            ['example.com:443:8.8.8.8,2606:4700::1111'],
+            $wpcExposer->createResolveOption(
+                'https://example.com/wpc.php',
+                ['8.8.8.8', '2606:4700::1111']
+            )
         );
 
         // There is nothing to pin, when there are no IPs, or when the url requires no lookup
         $this->assertEquals([], $wpcExposer->createResolveOption('https://example.com/wpc.php', []));
         $this->assertEquals(
             [],
-            $wpcExposer->createResolveOption('https://203.0.113.10/wpc.php', ['203.0.113.10'])
+            $wpcExposer->createResolveOption('https://8.8.8.8/wpc.php', ['8.8.8.8'])
         );
     }
 
@@ -282,7 +290,7 @@ class WPCTest extends CompatibleTestCase
             $this->getImagePath('test.webp'),
             [
                 // An url that holds an IP requires no lookup, so this needs no dns
-                'api-url' => 'https://203.0.113.10/wpc.php',
+                'api-url' => 'https://8.8.8.8/wpc.php',
                 'require-public-ip' => true,
             ]
         );
@@ -298,6 +306,99 @@ class WPCTest extends CompatibleTestCase
         // Here it is available, so the option must not stand in the way
         $wpc->checkOperationality();
         $this->addToAssertionCount(1);
+    }
+
+    public function testIpsToPin()
+    {
+        $wpcExposer = new WpcExposer(Wpc::createInstance(
+            $this->getImagePath('test.png'),
+            $this->getImagePath('test.webp')
+        ));
+
+        $modern = ['version' => '8.5.0', 'features' => CURL_VERSION_IPV6];
+        $modernWithoutIpv6 = ['version' => '8.5.0', 'features' => 0];
+        $old = ['version' => '7.58.0', 'features' => CURL_VERSION_IPV6];
+        $oldWithoutIpv6 = ['version' => '7.58.0', 'features' => 0];
+
+        // Modern libcurl pins all the checked IPs
+        $this->assertEquals(
+            ['8.8.8.8', '2606:4700::1111'],
+            $wpcExposer->getIpsToPin(['8.8.8.8', '2606:4700::1111'], $modern)
+        );
+
+        // libcurl built without IPv6 cannot pin an AAAA address
+        $this->assertEquals(
+            ['8.8.8.8'],
+            $wpcExposer->getIpsToPin(['8.8.8.8', '2606:4700::1111'], $modernWithoutIpv6)
+        );
+        $this->assertEquals(
+            [],
+            $wpcExposer->getIpsToPin(['2606:4700::1111'], $modernWithoutIpv6)
+        );
+
+        // Before 7.59.0 only one address can be pinned, and IPv4 is preferred
+        $this->assertEquals(
+            ['8.8.8.8'],
+            $wpcExposer->getIpsToPin(['2606:4700::1111', '8.8.8.8'], $old)
+        );
+        $this->assertEquals(
+            ['8.8.8.8'],
+            $wpcExposer->getIpsToPin(['2606:4700::1111', '8.8.8.8'], $oldWithoutIpv6)
+        );
+
+        // Nothing usable remains when the only address is an AAAA on a build without IPv6
+        $this->assertEquals(
+            [],
+            $wpcExposer->getIpsToPin(['2606:4700::1111'], $oldWithoutIpv6)
+        );
+    }
+
+    public function testCheckOperationalityRejectsNonPublicIp()
+    {
+        $urls = [
+            'https://127.0.0.1/wpc.php',
+            'https://192.168.0.1/wpc.php',
+            'https://[::1]/wpc.php',
+        ];
+
+        foreach ($urls as $url) {
+            $wpc = Wpc::createInstance(
+                $this->getImagePath('test.png'),
+                $this->getImagePath('test.webp'),
+                [
+                    'api-url' => $url,
+                    'require-public-ip' => true,
+                ]
+            );
+
+            try {
+                $wpc->checkOperationality();
+                $this->fail('Expected ConverterNotOperationalException for ' . $url);
+            } catch (ConverterNotOperationalException $e) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testPinningWithoutUsableIpFailsClosed()
+    {
+        if (!extension_loaded('curl')) {
+            $this->markTestSkipped('The curl extension is not available');
+        }
+
+        $wpc = Wpc::createInstance(
+            $this->getImagePath('test.png'),
+            $this->getImagePath('test.webp'),
+            [
+                'api-url' => 'https://example.com/wpc.php',
+                'require-public-ip' => true,
+            ]
+        );
+
+        // checkOperationality() has not stored any IPs. Without a pin, the request must not be sent.
+        $wpcExposer = new WpcExposer($wpc);
+        $this->expectException(ConverterNotOperationalException::class);
+        $wpcExposer->doActualConvert();
     }
 
 

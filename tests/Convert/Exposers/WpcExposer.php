@@ -23,4 +23,14 @@ class WpcExposer extends AbstractConverterExposer {
         return $this->callPrivateFunction('createResolveOption', null, $url, $ips);
     }
 
+    public function getIpsToPin($ips, $curlVersion)
+    {
+        return $this->callPrivateFunction('getIpsToPin', null, $ips, $curlVersion);
+    }
+
+    public function doActualConvert()
+    {
+        return $this->callPrivateFunction('doActualConvert', null);
+    }
+
 }
