@@ -408,9 +408,11 @@ Type:          boolean
 Default:       false
 Supported by:  wpc
 ```
-If enabled, private IPs will be rejected (such as 127.0.0.1 or localhost). 
-A DNS lookup is performed to get the IP, in order to settle if its public. So enabling this option brings some overhead,
-although it is small compared to an image conversion.
+If enabled, addresses that are not globally routable will be rejected. That includes private
+addresses (such as 127.0.0.1 or localhost), link-local, CGNAT (100.64.0.0/10), 6to4 and NAT64,
+and the benchmarking and documentation ranges.
+A DNS lookup is performed to get the IP, in order to settle if it is globally routable. So enabling
+this option brings some overhead, although it is small compared to an image conversion.
 You should enable if non-trusted people can set wpc-api-url
 The IPs from that lookup are also pinned for the request, so it cannot end up on a private IP that a
 second lookup returns. That pinning needs libcurl 7.21.3, and below that, the converter reports itself

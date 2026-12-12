@@ -243,6 +243,85 @@ class WPCTest extends CompatibleTestCase
         $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://192.168.0.1/wpc.php'));
         $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://[::1]/wpc.php'));
         $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://localhost/wpc.php'));
+
+        // Ranges that PHP accepts, but which are not globally routable
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://100.64.0.1/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://198.18.0.1/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://192.0.0.1/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://203.0.113.10/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://[2001:db8::1]/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://[2002::1]/wpc.php'));
+        $this->assertEquals([], $wpcExposer->getPublicIpsOfUrl('https://[64:ff9b::1]/wpc.php'));
+    }
+
+    public function testPublicIpClassification()
+    {
+        $wpcExposer = new WpcExposer(Wpc::createInstance(
+            $this->getImagePath('test.png'),
+            $this->getImagePath('test.webp')
+        ));
+
+        $nonPublicIps = [
+            '0.0.0.0',
+            '10.0.0.1',
+            '100.64.0.1',
+            '127.0.0.1',
+            '169.254.169.254',
+            '172.16.0.1',
+            '192.0.0.1',
+            '192.0.2.1',
+            '192.88.99.1',
+            '192.168.0.1',
+            '198.18.0.1',
+            '198.51.100.1',
+            '203.0.113.10',
+            '224.0.0.1',
+            '240.0.0.1',
+            '::',
+            '::1',
+            '::ffff:127.0.0.1',
+            '64:ff9b::1',
+            '100::1',
+            '2001::1',
+            '2001:1::1',
+            '2001:2::1',
+            '2001:10::1',
+            '2001:20::1',
+            '2001:db8::1',
+            '2002::1',
+            '3fff::1',
+            'fc00::1',
+            'fd00::1',
+            'fe80::1',
+            'fec0::1',
+            'ff02::1',
+        ];
+
+        foreach ($nonPublicIps as $ip) {
+            $host = (strpos($ip, ':') !== false) ? '[' . $ip . ']' : $ip;
+            $this->assertEquals(
+                [],
+                $wpcExposer->getPublicIpsOfUrl('https://' . $host . '/wpc.php'),
+                $ip . ' should be rejected'
+            );
+        }
+
+        $publicIps = [
+            '1.1.1.1',
+            '8.8.8.8',
+            '93.184.216.34',
+            '2606:4700::1111',
+            '2001:4860:4860::8888',
+        ];
+
+        foreach ($publicIps as $ip) {
+            $host = (strpos($ip, ':') !== false) ? '[' . $ip . ']' : $ip;
+            $this->assertEquals(
+                [$ip],
+                $wpcExposer->getPublicIpsOfUrl('https://' . $host . '/wpc.php'),
+                $ip . ' should be accepted'
+            );
+        }
     }
 
     public function testDnsPinning()
@@ -358,7 +437,10 @@ class WPCTest extends CompatibleTestCase
         $urls = [
             'https://127.0.0.1/wpc.php',
             'https://192.168.0.1/wpc.php',
+            'https://100.64.0.1/wpc.php',
+            'https://203.0.113.10/wpc.php',
             'https://[::1]/wpc.php',
+            'https://[2002::1]/wpc.php',
         ];
 
         foreach ($urls as $url) {

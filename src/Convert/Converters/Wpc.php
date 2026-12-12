@@ -37,6 +37,55 @@ class Wpc extends AbstractConverter
      */
     private $publicIpsOfApiUrl = [];
 
+    /**
+     * IPv4 ranges that are not globally routable
+     *
+     * This is not the same as "private or reserved according to PHP". For example, CGNAT
+     * (100.64.0.0/10) and the benchmarking range (198.18.0.0/15) are accepted by
+     * FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE.
+     *
+     * @var array
+     */
+    private static $nonPublicIpv4Ranges = [
+        ['0.0.0.0', 8],
+        ['10.0.0.0', 8],
+        ['100.64.0.0', 10],
+        ['127.0.0.0', 8],
+        ['169.254.0.0', 16],
+        ['172.16.0.0', 12],
+        ['192.0.0.0', 24],
+        ['192.0.2.0', 24],
+        ['192.88.99.0', 24],
+        ['192.168.0.0', 16],
+        ['198.18.0.0', 15],
+        ['198.51.100.0', 24],
+        ['203.0.113.0', 24],
+        ['224.0.0.0', 4],
+        ['240.0.0.0', 4],
+    ];
+
+    /**
+     * IPv6 ranges that are not globally routable
+     *
+     * @var array
+     */
+    private static $nonPublicIpv6Ranges = [
+        ['::', 128],
+        ['::1', 128],
+        ['::ffff:0:0', 96],
+        ['64:ff9b::', 96],
+        ['64:ff9b:1::', 48],
+        ['100::', 64],
+        ['2001::', 23],
+        ['2001:db8::', 32],
+        ['2002::', 16],
+        ['3fff::', 20],
+        ['fc00::', 7],
+        ['fe80::', 10],
+        ['fec0::', 10],
+        ['ff00::', 8],
+    ];
+
     protected function getUnsupportedDefaultOptions()
     {
         return [];
@@ -200,18 +249,68 @@ class Wpc extends AbstractConverter
     }
 
     /**
-     * Check if an IP is public
+     * Check if an IP is globally routable
+     *
+     * filter_var() with FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE is not enough for
+     * an option named "require-public-ip": it accepts for example CGNAT (100.64.0.0/10), the
+     * benchmarking range (198.18.0.0/15) and the 6to4 and NAT64 IPv6 ranges.
      *
      * @param string $ip
      * @return bool
      */
     private static function isPublicIp($ip)
     {
-        return filter_var(
-            $ip,
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        ) !== false;
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            $ranges = self::$nonPublicIpv4Ranges;
+        } elseif (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            $ranges = self::$nonPublicIpv6Ranges;
+        } else {
+            return false;
+        }
+
+        foreach ($ranges as $range) {
+            if (self::isIpInRange($ip, $range[0], $range[1])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check if an IP is inside a CIDR range
+     *
+     * The comparison is done on the binary form, so it also works on 32 bit PHP and does not
+     * depend on ip2long()'s sign handling.
+     *
+     * @param string $ip
+     * @param string $range
+     * @param int    $prefixLength
+     * @return bool
+     */
+    private static function isIpInRange($ip, $range, $prefixLength)
+    {
+        $ipBinary = inet_pton($ip);
+        $rangeBinary = inet_pton($range);
+
+        if ($ipBinary === false || $rangeBinary === false || strlen($ipBinary) !== strlen($rangeBinary)) {
+            return false;
+        }
+
+        $wholeBytes = (int) floor($prefixLength / 8);
+        $remainingBits = $prefixLength % 8;
+
+        if ($wholeBytes > 0 && substr($ipBinary, 0, $wholeBytes) !== substr($rangeBinary, 0, $wholeBytes)) {
+            return false;
+        }
+
+        if ($remainingBits === 0) {
+            return true;
+        }
+
+        $mask = (0xff << (8 - $remainingBits)) & 0xff;
+
+        return (ord($ipBinary[$wholeBytes]) & $mask) === (ord($rangeBinary[$wholeBytes]) & $mask);
     }
 
     /**
@@ -465,7 +564,8 @@ class Wpc extends AbstractConverter
 
             if (empty($this->publicIpsOfApiUrl)) {
                 throw new ConverterNotOperationalException(
-                    'API URL must be public IP (as WPC has been configured to disallow private IPs)'
+                    'API URL must resolve to a globally routable IP ' .
+                    '(as WPC has been configured to require a public IP)'
                 );
             }
 
