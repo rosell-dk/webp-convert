@@ -360,31 +360,49 @@ class WPCTest extends CompatibleTestCase
             [],
             $wpcExposer->createResolveOption('https://8.8.8.8/wpc.php', ['8.8.8.8'])
         );
+
+        // That includes IPv6 literals, which parse_url() keeps within [brackets]
+        $this->assertEquals(
+            [],
+            $wpcExposer->createResolveOption('https://[2606:4700::1111]/wpc.php', ['2606:4700::1111'])
+        );
     }
 
     public function testPinningRequiresResolveOption()
     {
-        $wpc = Wpc::createInstance(
-            $this->getImagePath('test.png'),
-            $this->getImagePath('test.webp'),
-            [
-                // An url that holds an IP requires no lookup, so this needs no dns
-                'api-url' => 'https://8.8.8.8/wpc.php',
-                'require-public-ip' => true,
-            ]
-        );
+        // An url that holds an IP requires no lookup, so these need no dns. The IPv6 literal
+        // checks that the brackets from parse_url() are stripped before the public check.
+        $urls = [
+            'https://8.8.8.8/wpc.php',
+            'https://[2606:4700::1111]/wpc.php',
+        ];
 
-        // Without CURLOPT_RESOLVE there is no way to pin, so the converter must report itself as
-        // not operational, rather than sending an unpinned request
-        if (!defined('CURLOPT_RESOLVE')) {
-            $this->expectException(ConverterNotOperationalException::class);
+        foreach ($urls as $url) {
+            $wpc = Wpc::createInstance(
+                $this->getImagePath('test.png'),
+                $this->getImagePath('test.webp'),
+                [
+                    'api-url' => $url,
+                    'require-public-ip' => true,
+                ]
+            );
+
+            // Without CURLOPT_RESOLVE there is no way to pin, so the converter must report itself
+            // as not operational, rather than sending an unpinned request
+            if (!defined('CURLOPT_RESOLVE')) {
+                try {
+                    $wpc->checkOperationality();
+                    $this->fail('Expected ConverterNotOperationalException for ' . $url);
+                } catch (ConverterNotOperationalException $e) {
+                    $this->addToAssertionCount(1);
+                }
+                continue;
+            }
+
+            // Here it is available, so the option must not stand in the way
             $wpc->checkOperationality();
-            return;
+            $this->addToAssertionCount(1);
         }
-
-        // Here it is available, so the option must not stand in the way
-        $wpc->checkOperationality();
-        $this->addToAssertionCount(1);
     }
 
     public function testIpsToPin()
