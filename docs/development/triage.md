@@ -44,8 +44,7 @@ into patch releases.
 Goal: publish the PHP 5.6 compatibility fix and a small set of safe fixes.
 Do not add new features to this release.
 
-Status: implementation complete in the working tree. #328 needs to be committed
-and released, then the issue can be closed.
+Status: implementation complete in the working tree.
 
 | Issue | State | Notes |
 | --- | --- | --- |
@@ -56,49 +55,12 @@ and released, then the issue can be closed.
 | [#366](https://github.com/rosell-dk/webp-convert/issues/366) harden `require-public-ip` | Closed | Additional hardening. |
 | [#328](https://github.com/rosell-dk/webp-convert/issues/328) `mkdir` race condition | Fix implemented | Regression test added; close after release. See resolution below. |
 
-### Resolution for #328
-
-`DestinationPreparationTrait::createWritableDestinationFolder()` previously used
-a check-then-create pattern:
-
-```php
-if (!file_exists($folder)) {
-    if (!mkdir($folder, 0777, true)) {
-        throw new CreateDestinationFolderException(...);
-    }
-}
-```
-
-If two concurrent requests reached this code and the folder did not exist, one
-request could create the folder after the other request had passed
-`file_exists()` but before it called `mkdir()`. The second `mkdir()` then failed
-and the conversion was rejected even though the destination was usable.
-
-The implemented fix treats the folder as created if it exists after a failed
-`mkdir()`, and uses `is_dir()` instead of `file_exists()`:
-
-```php
-if (!is_dir($folder)) {
-    // ...
-    if (!mkdir($folder, 0777, true) && !is_dir($folder)) {
-        throw new CreateDestinationFolderException(...);
-    }
-}
-```
-
-The regression test is
-`tests/Convert/Converters/BaseTraits/DestinationPreparationTraitTest.php`. It
-uses a stream wrapper to simulate another request creating the folder between
-the `is_dir()` check and the `mkdir()` call. The test fails with the old code
-and passes with the fix. Remaining steps: review/commit, run `composer ci`,
-release 2.9.7, and close #328.
 
 ## Open queue by priority
 
 ### P1 - high
 
-None open. #328 has a fix in the working tree and is waiting for the 2.9.7
-release; see [Current release](#current-release-297).
+None open.
 
 ### P2 - medium
 
