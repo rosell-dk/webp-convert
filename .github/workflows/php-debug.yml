@@ -35,6 +35,11 @@ jobs:
     - name: Validate composer.json and composer.lock
       run: composer validate --strict
 
+    - name: Composer alterations for PHP 7.3
+      run: |
+        echo "Removing php-cs-fixer, as it requires PHP 7.4 or higher"
+        composer remove friendsofphp/php-cs-fixer --dev --no-update
+
     - name: Cache Composer packages
       id: composer-cache
       uses: actions/cache@v5
