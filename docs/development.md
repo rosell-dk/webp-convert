@@ -70,6 +70,10 @@ Install phpdox and run it in the project root:
 phpdox
 ```
 
+## Issue triage
+See [development/triage.md](development/triage.md) for the current issue
+queue, priority labels and release scope.
+
 ## Committing
 Before committing, first make sure to:
 - run `composer ci`

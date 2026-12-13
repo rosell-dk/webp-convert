@@ -32,13 +32,15 @@ trait DestinationPreparationTrait
         $destination = $this->getDestination();
 
         $folder = dirname($destination);
-        if (!file_exists($folder)) {
+        if (!is_dir($folder)) {
             $this->logLn('Destination folder does not exist. Creating folder: ' . $folder);
             // TODO: what if this is outside open basedir?
             // see http://php.net/manual/en/ini.core.php#ini.open-basedir
 
             // Trying to create the given folder (recursively)
-            if (!mkdir($folder, 0777, true)) {
+            // The extra "is_dir" check handles the race where another request creates the folder
+            // between the check above and the mkdir call below.
+            if (!mkdir($folder, 0777, true) && !is_dir($folder)) {
                 throw new CreateDestinationFolderException(
                     'Failed creating folder. Check the permissions!',
                     'Failed creating folder: ' . $folder . '. Check permissions!'

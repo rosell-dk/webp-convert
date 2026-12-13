@@ -53,6 +53,11 @@ class AbstractConverterExposer extends BaseExposer {
         return $this->getPrivateProperty('options', AbstractConverter::class);
     }
 
+    public function createWritableDestinationFolder()
+    {
+        $this->callPrivateFunction('createWritableDestinationFolder', AbstractConverter::class);
+    }
+
 /*
     public function getDefaultOptions()
     {
