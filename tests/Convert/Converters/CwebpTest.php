@@ -9,6 +9,7 @@
 
 namespace WebPConvert\Tests\Convert\Converters;
 
+use ExecWithFallback\ExecWithFallback;
 use WebPConvert\Convert\Converters\Cwebp;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperationalException;
@@ -208,25 +209,98 @@ class CwebpTest extends CompatibleTestCase
          Cwebp::convert($source, $source . '.webp', $options);
      }
 
-     public function testUsingSuppliedBinaryForOS()
-     {
-         $source = self::getImagePath('test.png');
-         $options = [
-             'try-cwebp' => false,
-             'try-supplied-binary-for-os' => true,
-             'try-common-system-paths' => false,
-             'try-discovering-cwebp' => false,
-         ];
-         //$this->expectException(ConverterNotOperationalException::class);
-         //$cwebp = new Cwebp($source, $source . '.webp', $options);
-         try {
-             Cwebp::convert($source, $source . '.webp', $options);
-         } catch (ConversionFailedException $e) {
-             // this is ok.
-             // - but other exceptions are not!
-         }
-         $this->addToAssertionCount(1);
-     }
+    private static function getCurrentArchitecture()
+    {
+        $machine = strtolower(php_uname('m'));
+        if (in_array($machine, ['x86_64', 'amd64', 'x64'])) {
+            return 'x64';
+        }
+        if (in_array($machine, ['i386', 'i486', 'i586', 'i686', 'x86'])) {
+            return 'x86';
+        }
+        if (in_array($machine, ['arm64', 'aarch64'])) {
+            return 'arm64';
+        }
+        return $machine;
+    }
+
+    private static function getArchitectureFromFilename($filename)
+    {
+        if (strpos($filename, 'arm64') !== false) {
+            return 'arm64';
+        }
+        if ((strpos($filename, 'x86-64') !== false) || (strpos($filename, 'x64') !== false)) {
+            return 'x64';
+        }
+        return null;
+    }
+
+    /**
+     * Verify that the binary we actually bundle for this OS and architecture can
+     * report its version and perform a conversion.
+     *
+     * This test runs on the release matrix, which covers Windows x64, Linux x64,
+     * macOS x64 and macOS arm64.
+     */
+    public function testUsingSuppliedBinaryForOS()
+    {
+        $source = self::getImagePath('test.png');
+        $destination = self::getImagePath('test.png.supplied-binary.webp');
+
+        $cwebp = new Cwebp($source, $destination);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $suppliedBinariesInfo = $cwebpExposer->getSuppliedBinariesInfo();
+        if (!isset($suppliedBinariesInfo[PHP_OS])) {
+            $this->markTestSkipped('No supplied cwebp binaries for ' . PHP_OS);
+        }
+
+        $architecture = self::getCurrentArchitecture();
+        $binariesForOS = $suppliedBinariesInfo[PHP_OS];
+        $tested = 0;
+
+        foreach ($binariesForOS as $binaryInfo) {
+            list($file, $hash, $version) = $binaryInfo;
+
+            if (self::getArchitectureFromFilename($file) !== $architecture) {
+                continue;
+            }
+
+            $binaryPath = realpath(__DIR__ . '/../../../src/Convert/Converters/Binaries/' . $file);
+            $this->assertTrue($binaryPath !== false, 'Supplied binary not found: ' . $file);
+
+            ExecWithFallback::exec(escapeshellarg($binaryPath) . ' -version 2>&1', $output, $returnCode);
+            $this->assertSame(0, $returnCode, 'Could not execute supplied binary: ' . $file);
+            $this->assertNotEmpty($output, 'Supplied binary produced no version output: ' . $file);
+            $this->assertSame($version, trim($output[0]), 'Unexpected version from ' . $file);
+
+            $skipThese = [];
+            foreach ($binariesForOS as $otherBinaryInfo) {
+                if ($otherBinaryInfo[0] !== $file) {
+                    $skipThese[] = $otherBinaryInfo[0];
+                }
+            }
+
+            Cwebp::convert($source, $destination, [
+                'try-cwebp' => false,
+                'try-supplied-binary-for-os' => true,
+                'try-common-system-paths' => false,
+                'try-discovering-cwebp' => false,
+                'skip-these-precompiled-binaries' => implode(',', $skipThese),
+            ]);
+
+            $this->assertFileExists($destination, 'Conversion with ' . $file . ' did not produce a file');
+            $this->assertGreaterThan(0, filesize($destination), 'Conversion with ' . $file . ' produced an empty file');
+            unlink($destination);
+            $tested++;
+        }
+
+        if ($tested === 0) {
+            $this->markTestSkipped(
+                'No supplied cwebp binary for architecture ' . $architecture . ' on ' . PHP_OS
+            );
+        }
+    }
 
      public function testUsingCommonSystemPaths()
      {
@@ -248,6 +322,42 @@ class CwebpTest extends CompatibleTestCase
          $this->addToAssertionCount(1);
 
      }
+
+    /**
+     * Bundled cwebp builds must be free of known security vulnerabilities.
+     *
+     * libwebp 1.3.2 fixes CVE-2023-4863 (lossless decoder). 1.3.1 fixes CVE-2023-1999
+     * (lossless encoder), so no bundled binary may be older than 1.3.2.
+     */
+    public function testSuppliedBinariesAreNotVulnerable()
+    {
+        $source = self::getImagePath('test.png');
+        $cwebp = new Cwebp($source, $source . '.webp');
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $suppliedBinariesInfo = $cwebpExposer->getSuppliedBinariesInfo();
+        $this->assertNotEmpty($suppliedBinariesInfo);
+
+        foreach ($suppliedBinariesInfo as $os => $binaries) {
+            foreach ($binaries as $binaryInfo) {
+                list($file, $hash, $version) = $binaryInfo;
+
+                $this->assertTrue(
+                    version_compare($version, '1.3.2', '>='),
+                    'Bundled cwebp "' . $file . '" for ' . $os . ' is version ' . $version .
+                    ', which has known security vulnerabilities. Use libwebp 1.3.2 or newer.'
+                );
+            }
+        }
+    }
+
+    /**
+     * The hardcoded hashes must match the bundled binaries.
+     */
+    public function testSuppliedBinaryHashes()
+    {
+        $this->assertNull(Cwebp::checkAllHashes());
+    }
 
   /*
     public function testCwebpDefaultPaths()

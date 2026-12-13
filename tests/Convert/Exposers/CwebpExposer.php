@@ -20,4 +20,9 @@ class CwebpExposer extends AbstractConverterExposer {
         return $this->callPrivateFunction('createCommandLineOptions', null, $version);
     }
 
+    public function getSuppliedBinariesInfo()
+    {
+        return $this->getPrivateStaticProperty('suppliedBinariesInfo');
+    }
+
 }

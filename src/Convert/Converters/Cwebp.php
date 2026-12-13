@@ -144,7 +144,12 @@ class Cwebp extends AbstractConverter
     }
 
 
-    // OS-specific binaries included in this library, along with hashes
+    // OS-specific binaries included in this library, along with hashes and versions.
+    //
+    // Only bundle cwebp builds that are free of known security vulnerabilities.
+    // libwebp before 1.3.2 is affected by CVE-2023-4863 (lossless decoder), and 1.3.1
+    // and below are affected by CVE-2023-1999 (lossless encoder).
+    //
     // If other binaries are going to be added, notice that the first argument is what PHP_OS returns.
     // (possible values, see here: https://stackoverflow.com/questions/738823/possible-values-for-php-os)
     // Got the precompiled binaries here: https://developers.google.com/speed/webp/docs/precompiled
@@ -153,45 +158,18 @@ class Cwebp extends AbstractConverter
     // 2: Set permission to 775. 755 causes unzipping to fail on some hosts
     private static $suppliedBinariesInfo = [
         'WINNT' => [
-            ['cwebp-120-windows-x64.exe', '2849fd06012a9eb311b02a4f8918ae4b16775693bc21e95f4cc6a382eac299f9', '1.2.0'],
-
-            // Keep the 1.1.0 version a while, in case some may have problems with the 1.2.0 version
-            ['cwebp-110-windows-x64.exe', '442682869402f92ad2c8b3186c02b0ea6d6da68d2f908df38bf905b3411eb9fb', '1.1.0'],
+            ['cwebp-160-windows-x64.exe', '6a2f5cb5dce71366353ab1d9caf9c636e039f25703acfce1c148eed346f2f72a', '1.6.0'],
         ],
         'Darwin' => [
-            ['cwebp-110-mac-10_15', 'bfce742da09b959f9f2929ba808fed9ade25c8025530434b6a47d217a6d2ceb5', '1.1.0'],
-        ],
-        'SunOS' => [
-            // Got this from ewww Wordpress plugin, which unfortunately still uses the old 0.6.0 versions
-            // Can you help me get a 1.0.3 version?
-            ['cwebp-060-solaris', '1febaffbb18e52dc2c524cda9eefd00c6db95bc388732868999c0f48deb73b4f', '0.6.0']
-        ],
-        'FreeBSD' => [
-            // Got this from ewww Wordpress plugin, which unfortunately still uses the old 0.6.0 versions
-            // Can you help me get a 1.0.3 version?
-            ['cwebp-060-fbsd', 'e5cbea11c97fadffe221fdf57c093c19af2737e4bbd2cb3cd5e908de64286573', '0.6.0']
+            // x86-64 is listed first. On Apple Silicon it can run through Rosetta, and if that
+            // is not available, the arm64 build is tried next.
+            ['cwebp-160-mac-x86-64', '5e3017e6106d331a11e6e1684baa6d60d5a48dc30047018bd142756e29014c28', '1.6.0'],
+            ['cwebp-160-mac-arm64', '07ba910950253f18ca227d085848ff39be530f6ef22005e778cd48d4850734f2', '1.6.0'],
         ],
         'Linux' => [
-
-            // PS: Some experience the following error with 1.20:
-            // /lib/x86_64-linux-gnu/libm.so.6: version `GLIBC_2.29' not found
-            // (see #278)
-
-            ['cwebp-120-linux-x86-64', 'f1b7dc03e95535a6b65852de07c0404be4dba078af48369f434ee39b2abf8f4e', '1.2.0'],
-
-            // As some experience the an error with 1.20 (see #278), we keep the 1.10
-            ['cwebp-110-linux-x86-64', '1603b07b592876dd9fdaa62b44aead800234c9474ff26dc7dd01bc0f4785c9c6', '1.1.0'],
-
-            // Statically linked executable
-            // It may be that it on some systems works, where the dynamically linked does not (see #196)
-            [
-                'cwebp-103-linux-x86-64-static',
-                'ab96f01b49336da8b976c498528080ff614112d5985da69943b48e0cb1c5228a',
-                '1.0.3'
-            ],
-
-            // Old executable for systems in case all of the above fails
-            ['cwebp-061-linux-x86-64', '916623e5e9183237c851374d969aebdb96e0edc0692ab7937b95ea67dc3b2568', '0.6.1'],
+            // Statically linked, so it does not depend on the GLIBC version on the host
+            // (which the previously bundled 1.2.0 binary did - see #278)
+            ['cwebp-160-linux-x86-64', '5ac7ece6bdda1587f3c169ce74ab2734994f9d14e07fc5358208443c1b29edec', '1.6.0'],
         ]
     ];
 
