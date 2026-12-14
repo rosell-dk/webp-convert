@@ -212,8 +212,20 @@ abstract class AbstractConverter
 
     protected function logReduction($source, $destination)
     {
-        $sourceSize = filesize($source);
-        $destSize = filesize($destination);
+        $canControlWarnings = method_exists($this, 'disableWarningsTemporarily')
+            && method_exists($this, 'reenableWarnings');
+        if ($canControlWarnings) {
+            $this->disableWarningsTemporarily();
+        }
+        $sourceSize = @filesize($source);
+        $destSize = @filesize($destination);
+        if ($canControlWarnings) {
+            $this->reenableWarnings();
+        }
+        if (($sourceSize === false) || ($sourceSize === 0) || ($destSize === false)) {
+            $this->logLn('(could not determine file sizes)');
+            return;
+        }
         $this->log(round(($sourceSize - $destSize) / $sourceSize * 100) . '% ');
         if ($sourceSize < 10000) {
             $this->logLn('(went from ' . strval($sourceSize) . ' bytes to ' . strval($destSize) . ' bytes)');

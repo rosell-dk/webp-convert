@@ -54,6 +54,7 @@ Status: implementation complete in the working tree.
 | [#365](https://github.com/rosell-dk/webp-convert/issues/365) `require-public-ip` accepts non-global addresses | Closed | Additional hardening. |
 | [#366](https://github.com/rosell-dk/webp-convert/issues/366) harden `require-public-ip` | Closed | Additional hardening. |
 | [#328](https://github.com/rosell-dk/webp-convert/issues/328) `mkdir` race condition | Fix implemented | Regression test added; close after release. See resolution below. |
+| [#351](https://github.com/rosell-dk/webp-convert/issues/351) `filesize()`/`rename()` warnings in encoding-auto | Fix implemented | Unique temp names + defensive selection/cleanup for auto-encoding temp files (the normal path is already guarded by `AbstractConverter`). Close after release. |
 
 
 ## Open queue by priority
@@ -67,7 +68,6 @@ None open.
 | Issue | Type | Labels | Milestone | Notes |
 | --- | --- | --- | --- | --- |
 | [#338](https://github.com/rosell-dk/webp-convert/issues/338) Very low quality of resulting images on Windows | Bug | `bug`, `needs review`, `priority: medium` | - | Reproduce with Gd on Windows; compare quality handling with the same code on Linux. |
-| [#351](https://github.com/rosell-dk/webp-convert/issues/351) `filesize()`/`rename()` warnings in encoding-auto | Bug | `bug`, `priority: medium` | - | Confirmed reports. `EncodingAutoTrait::convertTwoAndSelectSmallest()` still calls `filesize()`, `unlink()` and `rename()` without guarding for a missing/failed intermediate file. |
 
 ### P3 - low
 
