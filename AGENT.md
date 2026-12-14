@@ -98,7 +98,7 @@ Before finishing a change, at minimum run the focused test file plus `composer p
 
 ## Working on issues
 
-Work is issue-driven. If there is no GitHub issue for the bug or feature you are working on, create one first. That gives people a place to comment and makes the change easy to link from release notes.
+Work is issue-driven for changes that matter to users and belong in a release message; minor internal changes do not need an issue. If there is no GitHub issue for such a change, create one first — it gives people a place to comment and makes the change easy to link from release notes.
 
 Use this workflow for bug reports and compatibility issues. Only do one step at the time
 
