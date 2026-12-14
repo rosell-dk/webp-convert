@@ -108,7 +108,7 @@ Use this workflow for bug reports and compatibility issues. Only do one step at 
 4. **Fix the code.** Make the smallest change that addresses the root cause, preserve existing behaviour, keep `src/` PHP 5.6-compatible, and follow the surrounding style.
 5. **Verify.** Run the focused test file and `composer phpcs-all`. For compatibility fixes also lint `src/` with PHP 5.6; for broader changes run `composer ci`.
 6. **Stage, do not commit.** Stage only the relevant files and propose a compact commit message. Do not create the commit unless explicitly asked.
-7. **Mirror when needed.** If the affected code is shared with `image-convert`, apply the corresponding fix there as a separate change.
+7. **Mirror when needed.** If the affected code is shared with `image-convert`, apply the corresponding fix there as a separate change, referencing this issue rather than creating a duplicate issue in that repository.
 
 Commit messages are deliberately compact: a short imperative subject, a brief body only when it adds context, and an issue reference such as `Closes #123`. The issue reference also links the change to the release notes entry.
 
