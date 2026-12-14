@@ -1,3 +1,9 @@
+# 2.9.8 (upcoming)
+This patch release makes the bundled cwebp converter self-healing when the executable bit is lost in distribution.
+
+**Fixes**
+- Self-heal non-executable bundled binaries (#368) — before executing a supplied cwebp binary, the converter now checks is_executable() and, if the exec bit was lost (Composer zip extraction, copies made on Windows, FTP uploads), repairs it with a best-effort chmod to 0755. A clear warning is logged if it cannot be repaired. This prevents "Permission denied" (return code 126) failures, which became fatal in 2.9.7 because the older fallback binaries were removed. Regression tests strip the exec bit and verify that conversion still succeeds.
+
 # 2.9.7
 This patch release replaces the bundled cwebp binaries with non-vulnerable 1.6.0 builds, fixes a PHP 5.6 parse error in the WPC converter, hardens the require-public-ip option, and fixes race conditions in destination-folder creation and encoding-auto temp files.
 
