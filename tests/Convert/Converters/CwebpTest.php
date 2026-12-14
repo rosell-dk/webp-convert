@@ -302,6 +302,127 @@ class CwebpTest extends CompatibleTestCase
         }
     }
 
+    /**
+     * Regression test for #368: a supplied binary that arrived without the
+     * executable bit (Composer zip extraction, Windows copies, FTP uploads)
+     * must be repaired before execution, so conversion still succeeds.
+     */
+    public function testSuppliedBinarySelfHealsWhenNotExecutable()
+    {
+        if (preg_match('/^win/i', PHP_OS)) {
+            $this->markTestSkipped('Unix executable bits are not meaningful on Windows');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = self::getImagePath('test.png.self-heal.webp');
+
+        $cwebp = new Cwebp($source, $destination);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $suppliedBinariesInfo = $cwebpExposer->getSuppliedBinariesInfo();
+        if (!isset($suppliedBinariesInfo[PHP_OS])) {
+            $this->markTestSkipped('No supplied cwebp binaries for ' . PHP_OS);
+        }
+
+        $architecture = self::getCurrentArchitecture();
+        $binariesForOS = $suppliedBinariesInfo[PHP_OS];
+        $tested = 0;
+
+        foreach ($binariesForOS as $binaryInfo) {
+            list($file, $hash, $version) = $binaryInfo;
+
+            if (self::getArchitectureFromFilename($file) !== $architecture) {
+                continue;
+            }
+
+            $binaryPath = realpath(__DIR__ . '/../../../src/Convert/Converters/Binaries/' . $file);
+            $this->assertTrue($binaryPath !== false, 'Supplied binary not found: ' . $file);
+
+            $skipThese = [];
+            foreach ($binariesForOS as $otherBinaryInfo) {
+                if ($otherBinaryInfo[0] !== $file) {
+                    $skipThese[] = $otherBinaryInfo[0];
+                }
+            }
+
+            $originalPermissions = fileperms($binaryPath) & 0777;
+            chmod($binaryPath, 0644);
+            try {
+                Cwebp::convert($source, $destination, [
+                    'try-cwebp' => false,
+                    'try-supplied-binary-for-os' => true,
+                    'try-common-system-paths' => false,
+                    'try-discovering-cwebp' => false,
+                    'skip-these-precompiled-binaries' => implode(',', $skipThese),
+                ]);
+
+                $this->assertFileExists($destination, 'Conversion with ' . $file . ' did not produce a file');
+                $this->assertGreaterThan(0, filesize($destination), 'Conversion produced an empty file');
+                $this->assertTrue(is_executable($binaryPath), 'The executable bit was not repaired: ' . $file);
+            } finally {
+                chmod($binaryPath, $originalPermissions);
+                if (file_exists($destination)) {
+                    unlink($destination);
+                }
+            }
+            $tested++;
+        }
+
+        if ($tested === 0) {
+            $this->markTestSkipped(
+                'No supplied cwebp binary for architecture ' . $architecture . ' on ' . PHP_OS
+            );
+        }
+    }
+
+    /**
+     * @covers ::ensureSuppliedBinaryIsExecutable
+     */
+    public function testEnsureSuppliedBinaryIsExecutableRepairsNonExecutableFile()
+    {
+        if (preg_match('/^win/i', PHP_OS)) {
+            $this->markTestSkipped('Unix executable bits are not meaningful on Windows');
+        }
+
+        $source = self::getImagePath('test.png');
+        $cwebp = new Cwebp($source, $source . '.webp');
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $file = tempnam(sys_get_temp_dir(), 'wpc368');
+        chmod($file, 0644);
+        try {
+            $this->assertFalse(is_executable($file));
+            $cwebpExposer->ensureSuppliedBinaryIsExecutable($file);
+            $this->assertTrue(is_executable($file), 'The executable bit was not repaired');
+            $this->assertSame(0755, fileperms($file) & 0777);
+        } finally {
+            unlink($file);
+        }
+    }
+
+    /**
+     * @covers ::ensureSuppliedBinaryIsExecutable
+     */
+    public function testEnsureSuppliedBinaryIsExecutableLeavesExecutableFileAlone()
+    {
+        if (preg_match('/^win/i', PHP_OS)) {
+            $this->markTestSkipped('Unix executable bits are not meaningful on Windows');
+        }
+
+        $source = self::getImagePath('test.png');
+        $cwebp = new Cwebp($source, $source . '.webp');
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $file = tempnam(sys_get_temp_dir(), 'wpc368');
+        chmod($file, 0755);
+        try {
+            $cwebpExposer->ensureSuppliedBinaryIsExecutable($file);
+            $this->assertSame(0755, fileperms($file) & 0777, 'Permissions of an executable file were changed');
+        } finally {
+            unlink($file);
+        }
+    }
+
      public function testUsingCommonSystemPaths()
      {
          $source = self::getImagePath('test.png');

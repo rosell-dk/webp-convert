@@ -25,4 +25,9 @@ class CwebpExposer extends AbstractConverterExposer {
         return $this->getPrivateStaticProperty('suppliedBinariesInfo');
     }
 
+    public function ensureSuppliedBinaryIsExecutable($binary)
+    {
+        return $this->callPrivateFunction('ensureSuppliedBinaryIsExecutable', null, $binary);
+    }
+
 }

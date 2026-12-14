@@ -470,6 +470,45 @@ class Cwebp extends AbstractConverter
     }
 
     /**
+     *  Ensure a supplied binary is executable.
+     *
+     *  The executable bit can get lost on the way to the host: Composer extracts dist zips
+     *  without restoring unix permissions, copies made on Windows have no exec bit, and
+     *  FTP uploads often lose permissions too. Repair the bit when possible, so the
+     *  converter is self-healing regardless of how the files arrived (see #368).
+     *
+     *  @param  string  $binary  Absolute path to a supplied binary
+     *  @return  void
+     */
+    private function ensureSuppliedBinaryIsExecutable($binary)
+    {
+        if (@is_executable($binary)) {
+            return;
+        }
+
+        if (@is_writable($binary) && @chmod($binary, 0755)) {
+            clearstatcache(true, $binary);
+            $permissions = @fileperms($binary);
+            if (($permissions !== false) && (($permissions & 0111) !== 0)) {
+                $this->logLn(
+                    'The supplied binary was not executable. ' .
+                    'Repaired it by setting permissions to 0755: ' . $binary
+                );
+                return;
+            }
+        }
+
+        // Best-effort only: still attempt the execution. is_executable() can be misleading
+        // (ie due to open_basedir), and the return code handling will report the failure.
+        $this->logLn(
+            'Warning: The supplied binary is not executable, and it could not be repaired: ' . $binary . '. ' .
+            'Try setting the permissions to 0755 manually. ' .
+            'Executing it will probably fail with "Permission denied" (return code 126).',
+            'bold'
+        );
+    }
+
+    /**
      *  Get supplied binary info for current OS.
      *  paths are made absolute and checked. Missing are removed
      *
@@ -927,6 +966,7 @@ class Cwebp extends AbstractConverter
                 if (!$this->checkHashForSuppliedBinary($binary, $suppliedBinariesHash[$binary])) {
                     continue;
                 }
+                $this->ensureSuppliedBinaryIsExecutable($binary);
             }
             if ($this->tryCwebpBinary($binary, $version, $useNice)) {
                 $success = true;
