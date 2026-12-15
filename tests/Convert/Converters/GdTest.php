@@ -6,6 +6,8 @@ use WebPConvert\Tests\Convert\Exposers\GdExposer;
 use WebPConvert\Convert\Converters\Gd;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Loggers\BufferLogger;
+use WebPConvert\WebPConvert;
 
 use WebPConvert\Tests\CompatibleTestCase;
 
@@ -267,6 +269,126 @@ class GdTest extends CompatibleTestCase
 
           //$pretend['functionsNotExisting'] = ['imagewebp'];
 
+    }
+
+    // Test that a source that Gd cannot load (an empty file, #343) results in a
+    // ConversionFailedException - and that the warning emitted by the failing
+    // imagecreatefromjpeg() call does not escape unhandled to the surrounding error
+    // handler (some frameworks - ie Magento - turns warnings into exceptions, which
+    // made the warning escape as a raw and puzzling exception, #343)
+    public function testCreateImageResourceOnEmptySource()
+    {
+        self::resetPretending();
+
+        if (!function_exists('imagecreatefromjpeg')) {
+            // Gd is not available on this system
+            return;
+        }
+
+        // Create an empty jpeg. The file exists, but there is nothing in it.
+        // It will even pass input validation, as mime detection falls back to using
+        // the file extension when the content cannot be recognized as an image (#343)
+        $source = sys_get_temp_dir() . '/empty.jpg';
+        file_put_contents($source, '');
+
+        try {
+            $gd = new Gd($source, $source . '.webp');
+            $gdExposer = new GdExposer($gd);
+
+            // Install an error handler that records the warnings it receives - it must not
+            // receive any, the converter must take care of them itself
+            $warnings = [];
+            set_error_handler(function ($errno, $errstr) use (&$warnings) {
+                $warnings[] = $errstr;
+                return true;   // do not let the warning propagate
+            });
+
+            try {
+                $gdExposer->createImageResource();
+                $this->fail('Expected createImageResource to throw an exception on an empty source');
+            } catch (ConversionFailedException $e) {
+                // The warning must not have escaped unhandled to the surrounding error handler (#343)
+                $this->assertEquals(
+                    [],
+                    $warnings,
+                    'The Gd warning escaped unhandled to the surrounding error handler'
+                );
+
+                // The short message must stay as before (it is a de facto API)
+                $this->assertMatchesRegularExpression2(
+                    '/imagecreatefromjpeg\(\) failed/',
+                    $e->getShortMessage()
+                );
+
+                // The detailed message must quote what Gd reported, so that the user gets to
+                // know *why* the load failed (#343)
+                $this->assertMatchesRegularExpression2('/Empty input file/', $e->getDetailedMessage());
+            } finally {
+                restore_error_handler();
+            }
+        } finally {
+            unlink($source);
+        }
+    }
+
+    // Test that a source that Gd cannot load (an empty file, #343) is handled well
+    // through the whole conversion machinery: No warning must escape the conversion -
+    // it must end in our own ConversionFailedException (beware that some frameworks -
+    // ie Magento - turns PHP warnings into exceptions, which before the fix made the
+    // conversion abort with a raw and puzzling exception) - and the reason that Gd
+    // reported ("Empty input file") must make it to the conversion log
+    public function testConvertOnEmptySource()
+    {
+        self::resetPretending();
+
+        if (!function_exists('imagecreatefromjpeg')) {
+            // Gd is not available on this system
+            return;
+        }
+
+        // Create an empty jpeg. The file exists, but there is nothing in it.
+        // It will even pass input validation, as mime detection falls back to using
+        // the file extension when the content cannot be recognized as an image (#343)
+        $source = sys_get_temp_dir() . '/empty.jpg';
+        file_put_contents($source, '');
+
+        try {
+            $logger = new BufferLogger();
+
+            // Install an error handler that records the warnings it receives - it must not
+            // receive any, the conversion machinery must take care of them itself
+            $warnings = [];
+            set_error_handler(function ($errno, $errstr) use (&$warnings) {
+                $warnings[] = $errstr;
+                return true;   // do not let the warning propagate
+            });
+
+            $gotExpectedException = false;
+            try {
+                WebPConvert::convert($source, $source . '.webp', ['converters' => ['gd']], $logger);
+            } catch (ConversionFailedException $e) {
+                $gotExpectedException = true;
+            } finally {
+                restore_error_handler();
+            }
+
+            // No warning must have escaped the conversion unhandled (#343)
+            $this->assertEquals(
+                [],
+                $warnings,
+                'The Gd warning escaped unhandled to the surrounding error handler'
+            );
+
+            $this->assertTrue(
+                $gotExpectedException,
+                'did not get expected ConversionFailedException when converting an empty source'
+            );
+
+            // The reason that Gd reported must have made it to the conversion log
+            $this->assertMatchesRegularExpression2('/Empty input file/', $logger->getText("\n"));
+        } finally {
+            unlink($source);
+        }
     }
 
     // Test that an encoding failure is properly diagnosed, when the image exceeds the

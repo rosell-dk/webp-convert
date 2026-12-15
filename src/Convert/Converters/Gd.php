@@ -49,6 +49,10 @@ class Gd extends AbstractConverter
     private $errorMessageWhileCreating = '';
     private $errorNumberWhileCreating;
 
+    // Separate state for the load step, so that a warning captured while loading
+    // is not misattributed to the encoding step (#343)
+    private $errorMessageWhileLoading = '';
+
     /**
      * Check (general) operationality of Gd converter.
      *
@@ -203,6 +207,17 @@ class Gd extends AbstractConverter
         }
     }
 
+    public function errorHandlerWhileLoading($errno, $errstr, $errfile, $errline)
+    {
+        // PS: More than one warning may be emitted during a load (an empty jpeg ie
+        // produces two), so we append rather than overwrite
+        if ($this->errorMessageWhileLoading != '') {
+            $this->errorMessageWhileLoading .= "\n";
+        }
+        $this->errorMessageWhileLoading .= $errstr . ' in ' . $errfile . ', line ' . $errline .
+            ', PHP ' . PHP_VERSION . ' (' . PHP_OS . ')';
+    }
+
     /**
      * Create Gd image resource from source
      *
@@ -214,27 +229,55 @@ class Gd extends AbstractConverter
     {
         $mimeType = $this->getMimeTypeOfSource();
 
-        switch ($mimeType) {
-            case 'image/png':
-                $image = imagecreatefrompng($this->source);
-                if ($image === false) {
-                    throw new ConversionFailedException(
-                        'Gd failed when trying to load/create image (imagecreatefrompng() failed)'
-                    );
-                }
-                return $image;
+        // The imagecreatefrom* functions emits warnings when the file cannot be read or decoded
+        // (an empty file ie results in "gd-jpeg: JPEG library reports unrecoverable error:
+        // Empty input file"). We install a temporary error handler in order to catch these.
+        // It serves two purposes:
+        // - It provides the reason for a failed load, which we include in the exception message
+        // - It prevents the warnings from escaping unhandled. Beware that some frameworks
+        //   (ie Magento) turns PHP warnings into exceptions, which would result in a raw and
+        //   puzzling error message (#343)
+        set_error_handler(array($this, 'errorHandlerWhileLoading'));
 
-            case 'image/jpeg':
-                $image = imagecreatefromjpeg($this->source);
-                if ($image === false) {
-                    throw new ConversionFailedException(
-                        'Gd failed when trying to load/create image (imagecreatefromjpeg() failed)'
-                    );
-                }
-                return $image;
+        try {
+            switch ($mimeType) {
+                case 'image/png':
+                    $image = imagecreatefrompng($this->source);
+                    $loadFunctionName = 'imagecreatefrompng()';
+                    break;
+
+                case 'image/jpeg':
+                    $image = imagecreatefromjpeg($this->source);
+                    $loadFunctionName = 'imagecreatefromjpeg()';
+                    break;
+
+                default:
+                    throw new InvalidInputException('Unsupported mime type');
+            }
+        } finally {
+            restore_error_handler();
         }
 
-        throw new InvalidInputException('Unsupported mime type');
+        if ($image === false) {
+            $gdReportedSuffix = '';
+            if ($this->errorMessageWhileLoading != '') {
+                $gdReportedSuffix = ' Gd reported: "' . $this->errorMessageWhileLoading . '"';
+            }
+            throw new ConversionFailedException(
+                'Gd failed when trying to load/create image (' . $loadFunctionName . ' failed)',
+                'Gd failed when trying to load/create image (' . $loadFunctionName . ' failed). ' .
+                'The source file could not be loaded as an image - it is probably empty, corrupt ' .
+                'or not an image after all.' . $gdReportedSuffix
+            );
+        }
+
+        if ($this->errorMessageWhileLoading != '') {
+            // The load was successful, but a warning was produced along the way.
+            // We do not discard the warning, but tell about it.
+            $this->logLn('A warning was produced while loading the image: ' . $this->errorMessageWhileLoading);
+        }
+
+        return $image;
     }
 
     /**
