@@ -16,6 +16,15 @@ use WebPConvert\Convert\Exceptions\ConversionFailedException;
  */
 class Gd extends AbstractConverter
 {
+    /**
+     * The maximum width and height (in pixels) supported by the WebP format.
+     *
+     * The dimensions are stored in 14 bits in the webp bitstreams, which sets this
+     * limit. libwebp refuses to encode images that exceeds it - no converter can
+     * convert such an image to webp without resizing it.
+     */
+    const WEBP_MAX_DIMENSION = 16383;
+
     public function supportsLossless()
     {
         return false;
@@ -315,6 +324,61 @@ class Gd extends AbstractConverter
     }
 
     /**
+     * Get error messages (short and detailed) for a failed encoding.
+     *
+     * A failed encoding is most often caused by the image exceeding the maximum dimensions
+     * supported by the WebP format (libwebp refuses to encode such images, and Gd then
+     * reports "gd-webp encoding failed"). The image is already loaded here, so it is cheap
+     * to check if that is the case - and we tell the user either way. When the dimensions
+     * do not explain the failure, we do not know the cause, so we hint at possible causes
+     * and ask the user kindly to report the problem (#342).
+     *
+     * @param string $gdReported The error message captured during the call ('', if none)
+     * @param resource|\GdImage $image
+     * @return array Array with two items: short message and detailed message
+     */
+    private function getErrorMessagesForFailedEncoding($gdReported, $image)
+    {
+        $gdReportedSuffix = '';
+        $inclusionHint = ' (or, even better, the complete conversion log)';
+        if ($gdReported != '') {
+            $gdReportedSuffix = ' Gd reported: "' . $gdReported . '"';
+            $inclusionHint = ', especially the error message that Gd reported below';
+        }
+
+        $limit = self::WEBP_MAX_DIMENSION . ' x ' . self::WEBP_MAX_DIMENSION . ' pixels';
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        if (($width > self::WEBP_MAX_DIMENSION) || ($height > self::WEBP_MAX_DIMENSION)) {
+            // The dimensions explain the failure
+            return [
+                'imagewebp() failed: The image dimensions exceed what the WebP format supports ' .
+                '(' . $limit . '). The image cannot be converted to webp without being resized.',
+
+                'imagewebp() failed: The image is ' . $width . ' x ' . $height . ' pixels, which exceeds ' .
+                'the maximum dimensions supported by the WebP format (' . $limit . '). The image cannot ' .
+                'be converted to webp without being resized.' . $gdReportedSuffix
+            ];
+        } else {
+            // The dimensions do not explain the failure. We do not know the exact cause,
+            // so we hint at possible causes and ask the user to report the problem (#342)
+            return [
+                'imagewebp() failed: The image dimensions do not exceed what the WebP format ' .
+                'supports (' . $limit . '), so that is not the cause of the failure.',
+
+                'imagewebp() failed: The image is ' . $width . ' x ' . $height . ' pixels, which is ' .
+                'within the maximum dimensions supported by the WebP format (' . $limit . '), so the ' .
+                'image dimensions are not the cause of the failure. It must have another cause - for ' .
+                'example that memory ran out during encoding, or that the Gd installation is broken. ' .
+                'We would very much like to hear about these problems, so that we can improve the ' .
+                'diagnosis. Please create an issue at https://github.com/rosell-dk/webp-convert/issues ' .
+                'and include this message' . $inclusionHint . '.' . $gdReportedSuffix
+            ];
+        }
+    }
+
+    /**
      *
      * @param  resource|\GdImage  $image
      * @return void
@@ -371,13 +435,14 @@ class Gd extends AbstractConverter
             throw $error;
         }
         if (!$success) {
-            $this->destroyAndRemove($image);
             ob_end_clean();
             restore_error_handler();
-            throw new ConversionFailedException(
-                'Failed creating image. Call to imagewebp() failed.',
-                $this->errorMessageWhileCreating
+            list($shortMsg, $detailedMsg) = $this->getErrorMessagesForFailedEncoding(
+                $this->errorMessageWhileCreating,
+                $image
             );
+            $this->destroyAndRemove($image);
+            throw new ConversionFailedException($shortMsg, $detailedMsg);
         }
 
 
@@ -391,10 +456,16 @@ class Gd extends AbstractConverter
         restore_error_handler();
 
         if ($output == '') {
-            $this->destroyAndRemove($image);
-            throw new ConversionFailedException(
-                'Gd failed: imagewebp() returned empty string'
+            // The encoding failed - no webp data was produced.
+            // On newer PHP versions, imagewebp() returns true even when the encoding fails,
+            // so we diagnose the failure from the error message captured during the call
+            // (and the image dimensions) instead of just reporting the empty output. (#342)
+            list($shortMsg, $detailedMsg) = $this->getErrorMessagesForFailedEncoding(
+                $this->errorMessageWhileCreating,
+                $image
             );
+            $this->destroyAndRemove($image);
+            throw new ConversionFailedException($shortMsg, $detailedMsg);
         }
 
         // --------------------------------- (end of danger zone).

@@ -7,9 +7,9 @@ use WebPConvert\Convert\Converters\Gd;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 
-use PHPUnit\Framework\TestCase;
+use WebPConvert\Tests\CompatibleTestCase;
 
-class GdTest extends TestCase
+class GdTest extends CompatibleTestCase
 {
 
 
@@ -247,7 +247,7 @@ class GdTest extends TestCase
             // The failure results in no output:
             $this->assertEquals($output, '');
 
-            // similary, we should get an exception when calling tryConverting ('Gd failed: imagewebp() returned empty string')
+            // similarly, we should get an exception when calling tryConverting
             //$this->expectException(ConversionFailedException::class);
             $gotExpectedException = false;
             try {
@@ -267,6 +267,110 @@ class GdTest extends TestCase
 
           //$pretend['functionsNotExisting'] = ['imagewebp'];
 
+    }
+
+    // Test that an encoding failure is properly diagnosed, when the image exceeds the
+    // maximum dimensions supported by the WebP format (#342)
+    public function testConvertFailureOversizedImage()
+    {
+        $gdExposer = $this->createGdExposer('test.png');
+        self::resetPretending();
+
+        // The next requires imagewebp...
+        if (!function_exists('imagewebp')) {
+            return;
+        }
+        if (!$gdExposer->isOperating()) {
+            return;
+        }
+
+        // Create an image whose width exceeds the maximum dimensions supported by the
+        // WebP format (16383 x 16383 pixels). The encoding of it must fail
+        $image = imagecreatetruecolor(16384, 10);
+
+        $gotExpectedException = false;
+        try {
+            $gdExposer->tryConverting($image);
+        } catch (ConversionFailedException $e) {
+            $gotExpectedException = true;
+
+            // The error message must tell that the dimensions exceeds what the WebP
+            // format supports - and what the actual dimensions are
+            $this->assertMatchesRegularExpression2('/16384 x 10 pixels/', $e->getDetailedMessage());
+            $this->assertMatchesRegularExpression2('/16383 x 16383 pixels/', $e->getDetailedMessage());
+
+            // The error message captured during the call ("gd-webp encoding failed")
+            // must not be swallowed, as it was before (#342)
+            $this->assertMatchesRegularExpression2('/gd-webp encoding failed/', $e->getDetailedMessage());
+        }
+        $this->assertTrue(
+            $gotExpectedException,
+            'did not get expected exception when converting an image exceeding webp max dimensions'
+        );
+    }
+
+    // Test that the error messages for a failed encoding states correctly whether the
+    // image dimensions are the cause of the failure or not (#342)
+    public function testErrorMessagesForFailedEncoding()
+    {
+        $gdExposer = $this->createGdExposer('test.png');
+        self::resetPretending();
+
+        if (!function_exists('imagecreatetruecolor')) {
+            return;
+        }
+
+        // PS: We are calling the method that creates the messages directly rather than
+        // trying to provoke a failed conversion, as the encoding cannot be made to fail
+        // on purpose for images within the limits.
+
+        // An image that exceeds webp max dimensions
+        $image = imagecreatetruecolor(16384, 10);
+        list($shortMsg, $detailedMsg) = $gdExposer->getErrorMessagesForFailedEncoding(
+            'imagewebp(): gd-webp encoding failed in some-file.php, line 361, PHP 8.1.0 (Linux)',
+            $image
+        );
+
+        // The short message must state the problem (but no dynamic content, such as the dimensions)
+        $this->assertMatchesRegularExpression2('/exceed what the WebP format supports/', $shortMsg);
+        $this->assertMatchesRegularExpression2('/cannot be converted to webp without being resized/', $shortMsg);
+
+        // The detailed message must tell the actual dimensions and quote Gd
+        $this->assertMatchesRegularExpression2('/16384 x 10 pixels/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/16383 x 16383 pixels/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/gd-webp encoding failed/', $detailedMsg);
+
+        // The request to report the problem is only for failures that we cannot explain
+        $this->assertDoesNotMatchRegularExpression2('/please create an issue/', $detailedMsg);
+
+        // An image within webp max dimensions
+        $image = imagecreatetruecolor(100, 100);
+        list($shortMsg, $detailedMsg) = $gdExposer->getErrorMessagesForFailedEncoding(
+            'imagewebp(): gd-webp encoding failed in some-file.php, line 361, PHP 8.1.0 (Linux)',
+            $image
+        );
+
+        // The messages must state that the dimensions are NOT the cause of the failure
+        $this->assertMatchesRegularExpression2('/do not exceed what the WebP format supports/', $shortMsg);
+        $this->assertMatchesRegularExpression2('/100 x 100 pixels/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/not the cause/', $detailedMsg);
+
+        // ... hint at possible causes, quote Gd, and ask kindly for reporting the problem
+        $this->assertMatchesRegularExpression2('/memory ran out during encoding/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/gd-webp encoding failed/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/Please create an issue/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/rosell-dk\/webp-convert\/issues/', $detailedMsg);
+        $this->assertMatchesRegularExpression2(
+            '/especially the error message that Gd reported below/',
+            $detailedMsg
+        );
+
+        // When nothing was captured, the message must adapt instead of pointing at
+        // an error message that is not there
+        list($shortMsg, $detailedMsg) = $gdExposer->getErrorMessagesForFailedEncoding('', $image);
+        $this->assertMatchesRegularExpression2('/Please create an issue/', $detailedMsg);
+        $this->assertMatchesRegularExpression2('/or, even better, the complete conversion log/', $detailedMsg);
+        $this->assertDoesNotMatchRegularExpression2('/Gd reported/', $detailedMsg);
     }
   /*
       public function testMakeTrueColorUsingWorkaround()
