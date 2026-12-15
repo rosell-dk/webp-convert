@@ -412,12 +412,13 @@ class GdTest extends CompatibleTestCase
         }
 
         // Create a PNG with an iTXt chunk that libpng cannot read: the chunk claims that
-        // its text is compressed, but with an unknown compression method. All libpng
-        // versions emit a warning about such a chunk and skip it ("iTXt: bad compression
-        // info" on libpng 1.6, "Unknown iTXt compression type or method" on libpng 1.5,
-        // ie the one shipped with CentOS 7) - but the load still succeeds. Real-world
-        // images with such chunks exist (and, beware, libpng 1.5 even warns about
-        // completely standard compressed metadata chunks)
+        // its text is compressed, but with an invalid compression flag/method. libpng
+        // versions that reject it emit a warning and skip it ("iTXt: bad compression info"
+        // on libpng 1.6, "Unknown iTXt compression type or method" on libpng 1.5, ie the
+        // one shipped with CentOS 7) - but the load still succeeds. Real-world images with
+        // such chunks exist (and, beware, libpng 1.5 even warns about completely standard
+        // compressed metadata chunks). Some libpng/GD builds do not warn for this chunk at
+        // all; the assertions below account for that.
         $source = sys_get_temp_dir() . '/test-with-unreadable-itxt.png';
         file_put_contents(
             $source,
@@ -452,16 +453,33 @@ class GdTest extends CompatibleTestCase
 
             $log = $logger->getText("\n");
 
-            // The warning must have made it to the log (not swallowed), ...
-            $this->assertMatchesRegularExpression2('/A warning was produced while loading the image/', $log);
-            $this->assertMatchesRegularExpression2('/iTXt/', $log);
+            $warningWasCaptured = strpos($log, 'A warning was produced while loading the image') !== false;
+            $libpngWarnedAboutItxt = false;
+            foreach ($warnings as $warning) {
+                if (stripos($warning, 'iTXt') !== false) {
+                    $libpngWarnedAboutItxt = true;
+                    break;
+                }
+            }
 
-            // ... and it must be explained as harmless (#344)
-            $this->assertMatchesRegularExpression2('/nothing to worry about/', $log);
-            $this->assertMatchesRegularExpression2(
-                '/no effect on the image, nor on the conversion result/',
-                $log
-            );
+            // Some libpng/GD builds do not warn at all for this chunk (as on the
+            // codecov runner), but the conversion must still succeed. When a warning
+            // *is* produced, it must be captured in the log (not swallowed) and
+            // explained as harmless (#344). If libpng emitted an iTXt warning but
+            // the image still loaded, our handler must have captured it.
+            if ($warningWasCaptured) {
+                $this->assertMatchesRegularExpression2('/iTXt/', $log);
+                $this->assertMatchesRegularExpression2('/nothing to worry about/', $log);
+                $this->assertMatchesRegularExpression2(
+                    '/no effect on the image, nor on the conversion result/',
+                    $log
+                );
+            } else {
+                $this->assertFalse(
+                    $libpngWarnedAboutItxt,
+                    'libpng warned about iTXt, but the warning was not captured in the log'
+                );
+            }
         } finally {
             unlink($source);
             if (file_exists($source . '.webp')) {
