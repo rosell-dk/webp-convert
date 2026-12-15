@@ -133,6 +133,10 @@ Use this workflow for bug reports and compatibility issues. Only do one step at 
 8. **Mirror when needed.** If the affected code is shared with `image-convert`, apply the corresponding fix there as a separate change, referencing this issue rather than creating a duplicate issue in that repository.
 9. **Comment the result on the issue when it is closed.** When the fix is committed with a `Closes #N` reference and the commit has been pushed (GitHub then closes the issue), post a comment describing what was made: the fix in plain language, the regression tests, the verification performed, a workaround to use until the fix is released, and whether the change was mirrored to `image-convert`. This complements the analysis comment from step 2 and gives the reporter a closure summary that is easy to link from release notes.
 
+When writing in forums or on GitHub (issue comments, PR descriptions, discussions, release notes, etc.), end the message with a brief disclosure that it was written with AI and name the model used. Normally place this as the last line of the message. Example:
+
+`_Written with AI assistance (model: Big Pickle, provider: opencode)._`
+
 Commit messages are deliberately compact: a short imperative subject, a brief body only when it adds context, and an issue reference such as `Closes #123`. The issue reference also links the change to the release notes entry.
 
 Useful commands:
