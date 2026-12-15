@@ -86,6 +86,11 @@ composer phpcbf src    # auto-fix where possible
 composer ci            # test + phpcs + composer validate + phpstan
 ```
 
+Note: on this machine PHPStan crashes with the default 128M memory limit — run it as
+`vendor/bin/phpstan analyse src --level=4 --memory-limit=1G`. Judge phpcs/phpstan by their
+own summary output (phpcs prints nothing on success, phpstan prints `[OK] No errors`);
+the surrounding shell can report non-zero exit codes and red text even on success.
+
 Docker alternative:
 
 ```bash
@@ -95,6 +100,18 @@ docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
 ```
 
 Before finishing a change, at minimum run the focused test file plus `composer phpcs-all`. Run `composer ci` for larger or riskier changes.
+
+## Working in this Windows checkout
+
+- Committed blobs use LF line endings, but files in this working tree are CRLF
+  (`core.autocrlf=false`). Untouched files still count as clean, but as soon as a file is
+  edited, git flags every line as changed. After editing, normalise the file back to LF
+  before staging (for example with a small PHP script doing `str_replace("\r\n", "\n", ...)`),
+  and check with `git ls-files --eol <file>` and `git diff --numstat` that only real changes
+  remain.
+- `git status` may carry staged work that is not yours (for example a pending
+  `docs/release-notes.md` edit). Commit with an explicit pathspec
+  (`git commit -- <your files> ...`) so it is not swept in.
 
 ## Working on issues
 
@@ -199,6 +216,10 @@ Errors are wrapped in `ConversionFailedException` subclasses. `Stack` only throw
 - Short array syntax, 4-space indentation, one class per file.
 - Do not add `declare(strict_types=1)` or PHP 7+ syntax to `src/` while PHP 5.6 support remains advertised.
 - Keep exception types and messages consistent with existing patterns.
+- When building shell commands for `exec()`, quote literal arguments with double quotes,
+  never single quotes: on Windows the command runs through cmd.exe, which does not strip
+  single quotes (#338). `JpegQualityDetectorTest::testIdentifyCommandsUseDoubleQuotesAroundFormatArgument`
+  guards against a regression.
 - Prefer small, surgical changes over broad refactors; this is a mature library with many downstream users (WordPress/WebP Express, Drupal, etc.).
 - Do not commit `vendor/`, `composer.lock`, `build/`, coverage output, or generated `.webp` fixtures (see `.gitignore`).
 - The library version is announced in `AbstractConverter::__construct()` (`WebP Convert 2.9.0 ignited`). Update it as part of the release process.
@@ -211,6 +232,9 @@ Errors are wrapped in `ConversionFailedException` subclasses. `Stack` only throw
 - `tests/Convert/TestConverters/` contains fake converters such as `SuccessGuaranteedConverter` and `FailureGuaranteedConverter`; use them to test stack behaviour without external binaries.
 - `tests/Convert/Converters/pretend.inc` simulates missing functions/extensions. It is included at the bottom of relevant test files and must be reset with `reset_pretending()`.
 - Real converter tests skip or adapt when an extension/binary is unavailable; keep that graceful behaviour.
+- The phpunit CLI accepts only one test path argument; extra paths are silently ignored
+  (`vendor/bin/phpunit tests/A.php tests/B.php` runs only A). Run one file at a time, or
+  point phpunit at a directory.
 - External-service tests use environment variables:
   - `WEBPCONVERT_EWWW_API_KEY`
   - `WEBPCONVERT_WPC_API_URL`, `WEBPCONVERT_WPC_API_KEY` (and `..._API0` variants)
