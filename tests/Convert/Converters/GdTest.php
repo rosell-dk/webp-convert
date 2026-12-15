@@ -391,6 +391,85 @@ class GdTest extends CompatibleTestCase
         }
     }
 
+    // Test that a PNG containing an iTXt chunk that libpng cannot read is handled
+    // gracefully (#344). It is a scenario that must not fail at all: libpng skips the
+    // chunk and carries on, so the conversion must succeed. But the load produces a
+    // warning, which must not escape unhandled to the surrounding error handler
+    // (beware that some frameworks - ie Magento - turns PHP warnings into exceptions),
+    // but be captured, logged - and, as it is known to be harmless, explained as such
+    public function testConvertOnPngWithUnreadableItxt()
+    {
+        self::resetPretending();
+
+        if (!function_exists('imagecreatefrompng')) {
+            // Gd is not available on this system
+            return;
+        }
+
+        // The next requires imagewebp...
+        if (!function_exists('imagewebp')) {
+            return;
+        }
+
+        // Create a PNG with an iTXt chunk that libpng cannot read: the chunk claims that
+        // its text is compressed, but with an unknown compression method. All libpng
+        // versions emit a warning about such a chunk and skip it ("iTXt: bad compression
+        // info" on libpng 1.6, "Unknown iTXt compression type or method" on libpng 1.5,
+        // ie the one shipped with CentOS 7) - but the load still succeeds. Real-world
+        // images with such chunks exist (and, beware, libpng 1.5 even warns about
+        // completely standard compressed metadata chunks)
+        $source = sys_get_temp_dir() . '/test-with-unreadable-itxt.png';
+        file_put_contents(
+            $source,
+            ConverterTestHelper::createPngWithUnreadableItxtChunk(self::getImagePath('test.png'))
+        );
+
+        try {
+            $logger = new BufferLogger();
+
+            // Install an error handler that records the warnings it receives - it must not
+            // receive any, the conversion machinery must take care of them itself
+            $warnings = [];
+            set_error_handler(function ($errno, $errstr) use (&$warnings) {
+                $warnings[] = $errstr;
+                return true;   // do not let the warning propagate
+            });
+
+            try {
+                // The conversion must succeed - an unreadable metadata chunk must not
+                // prevent it (#344)
+                WebPConvert::convert($source, $source . '.webp', ['converters' => ['gd']], $logger);
+            } finally {
+                restore_error_handler();
+            }
+
+            // No warning must have escaped the conversion unhandled (#343)
+            $this->assertEquals(
+                [],
+                $warnings,
+                'The libpng warning escaped unhandled to the surrounding error handler'
+            );
+
+            $log = $logger->getText("\n");
+
+            // The warning must have made it to the log (not swallowed), ...
+            $this->assertMatchesRegularExpression2('/A warning was produced while loading the image/', $log);
+            $this->assertMatchesRegularExpression2('/iTXt/', $log);
+
+            // ... and it must be explained as harmless (#344)
+            $this->assertMatchesRegularExpression2('/nothing to worry about/', $log);
+            $this->assertMatchesRegularExpression2(
+                '/no effect on the image, nor on the conversion result/',
+                $log
+            );
+        } finally {
+            unlink($source);
+            if (file_exists($source . '.webp')) {
+                unlink($source . '.webp');
+            }
+        }
+    }
+
     // Test that an encoding failure is properly diagnosed, when the image exceeds the
     // maximum dimensions supported by the WebP format (#342)
     public function testConvertFailureOversizedImage()

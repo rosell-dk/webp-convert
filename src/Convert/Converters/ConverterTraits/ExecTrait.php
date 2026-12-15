@@ -16,6 +16,8 @@ trait ExecTrait
 {
 
     abstract protected function logLn($msg, $style = '');
+    // Provided by LoggerTrait (via AbstractConverter)
+    abstract protected function explainItxtWarningIfAny($text);
 
 
     /**
@@ -87,6 +89,7 @@ trait ExecTrait
                 $this->logLn(print_r($line, true));
             }
             $this->logLn('');
+            $this->explainItxtWarningIfAny(implode("\n", $output));
         }
     }
 

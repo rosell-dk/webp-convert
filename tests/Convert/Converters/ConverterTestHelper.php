@@ -204,4 +204,32 @@ class ConverterTestHelper
         self::testTargetNotFound($testCase, $converterClassName, $converterOptions);
         self::testInvalidDestinationFolder($testCase, $converterClassName, $converterOptions);
     }
+
+    /**
+     * Create a PNG with an iTXt chunk that libpng cannot read (#344).
+     *
+     * The chunk declares the text as compressed, but with an unknown compression method.
+     * All libpng versions emit a warning about such a chunk and skip it ("iTXt: bad
+     * compression info" on libpng 1.6, "Unknown iTXt compression type or method" on
+     * libpng 1.5, ie the one shipped with CentOS 7) - but the load still succeeds.
+     */
+    public static function createPngWithUnreadableItxtChunk($source)
+    {
+        $png = file_get_contents($source);
+
+        // iTXt chunk data: keyword\0, compression flag, compression method, language\0,
+        // translated keyword\0, text. We declare the text as compressed (flag: 1), but
+        // with compression method 1, which is not defined (only 0 - zlib - is)
+        $itxtData = 'Comment' . "\0" . chr(1) . chr(1) . "\0\0" . 'Hello metadata';
+
+        $chunk = pack('N', strlen($itxtData)) . 'iTXt' . $itxtData .
+            pack('N', crc32('iTXt' . $itxtData));
+
+        // Insert the chunk right after IHDR (text chunks must come before IDAT).
+        // IHDR is always the first chunk of a PNG.
+        $lengthOfIhdr = unpack('N', substr($png, 8, 4));
+        $posAfterIhdr = 8 + 12 + $lengthOfIhdr[1];   // signature + length + type + data + crc
+
+        return substr($png, 0, $posAfterIhdr) . $chunk . substr($png, $posAfterIhdr);
+    }
 }

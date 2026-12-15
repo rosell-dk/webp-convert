@@ -13,6 +13,8 @@ use ExecWithFallback\ExecWithFallback;
 use WebPConvert\Convert\Converters\Cwebp;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperationalException;
+use WebPConvert\Loggers\BufferLogger;
+use WebPConvert\WebPConvert;
 
 use WebPConvert\Tests\CompatibleTestCase;
 use WebPConvert\Tests\Convert\Exposers\CwebpExposer;
@@ -478,6 +480,60 @@ class CwebpTest extends CompatibleTestCase
     public function testSuppliedBinaryHashes()
     {
         $this->assertNull(Cwebp::checkAllHashes());
+    }
+
+    /**
+     * A PNG containing an iTXt chunk that libpng cannot read should still convert
+     * successfully (#344). The bundled cwebp decodes PNGs via libpng and prints libpng
+     * warnings to stderr, which the converter captures into the log. The warning must not
+     * escape to PHP, and the log should explain that the warning is harmless.
+     */
+    public function testConvertOnPngWithUnreadableItxt()
+    {
+        if (preg_match('/^win/i', PHP_OS)) {
+            $this->markTestSkipped('Linux-only: relies on the bundled linux cwebp binary');
+        }
+
+        $source = sys_get_temp_dir() . '/test-with-unreadable-itxt.png';
+        $destination = sys_get_temp_dir() . '/test-with-unreadable-itxt.webp';
+        file_put_contents(
+            $source,
+            ConverterTestHelper::createPngWithUnreadableItxtChunk(self::getImagePath('test.png'))
+        );
+
+        try {
+            $logger = new BufferLogger();
+            $warnings = [];
+            set_error_handler(function ($errno, $errstr) use (&$warnings) {
+                $warnings[] = $errstr;
+                return true;
+            });
+
+            try {
+                WebPConvert::convert($source, $destination, ['converters' => ['cwebp']], $logger);
+            } finally {
+                restore_error_handler();
+            }
+
+            $this->assertEquals([], $warnings, 'A PHP warning escaped during conversion');
+            $this->assertTrue(file_exists($destination), 'webp was not created');
+            $this->assertGreaterThan(0, filesize($destination));
+
+            $log = $logger->getText("\n");
+            $this->assertMatchesRegularExpression2('/iTXt/', $log);
+            $this->assertMatchesRegularExpression2('/nothing to worry about/', $log);
+            $this->assertMatchesRegularExpression2(
+                '/no effect on the image, nor on the conversion result/',
+                $log
+            );
+        } finally {
+            if (file_exists($source)) {
+                unlink($source);
+            }
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
     }
 
   /*
