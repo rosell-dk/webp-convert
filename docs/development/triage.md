@@ -81,9 +81,7 @@ None open.
 
 ### P2 - medium
 
-| Issue | Type | Labels | Milestone | Notes |
-| --- | --- | --- | --- | --- |
-| [#338](https://github.com/rosell-dk/webp-convert/issues/338) Very low quality of resulting images on Windows | Bug | `bug`, `needs review`, `priority: medium` | - | Reproduce with Gd on Windows; compare quality handling with the same code on Linux. |
+None open.
 
 ### P3 - low
 
@@ -93,7 +91,7 @@ None open.
 | [#73](https://github.com/rosell-dk/webp-convert/issues/73) Add support for GIF | Feature | `enhancement`, `priority: low` | - | `gif2webp` exists; decide whether it belongs in this library. |
 | [#240](https://github.com/rosell-dk/webp-convert/issues/240) Stream wrappers in destination path | Feature | `enhancement`, `priority: low` | - | S3/stream-wrapper support. The restriction is intentional for security; needs a careful design. |
 | [#289](https://github.com/rosell-dk/webp-convert/issues/289) New option for adjusting auto-limit | Feature | `enhancement`, `help wanted`, `priority: low` | 2.10.0 | Planned feature; keep out of patch releases. |
-| [#342](https://github.com/rosell-dk/webp-convert/issues/342) `gd-webp encoding failed` | Bug | `bug`, `needs review`, `priority: low` | - | Needs a sample image and converter log. |
+| [#342](https://github.com/rosell-dk/webp-convert/issues/342) `gd-webp encoding failed` | Bug | `bug`, `needs review`, `priority: low` | - | Analysis posted on the issue ([comment](https://github.com/rosell-dk/webp-convert/issues/342#issuecomment-7737120684)): likely the WebP 16383x16383 px format limit; still needs the sample image and converter log to confirm. Fix direction: upfront dimension check plus attaching the swallowed libgd warning. |
 | [#343](https://github.com/rosell-dk/webp-convert/issues/343) GD empty input / JPEG library error | Bug | `bug`, `needs review`, `priority: low` | - | Needs reproduction; likely invalid/empty source file. |
 | [#344](https://github.com/rosell-dk/webp-convert/issues/344) libpng iTXt warning | Bug | `bug`, `priority: low` | - | Likely a libpng/GD issue; handle or document if it becomes noisy. |
 | [#347](https://github.com/rosell-dk/webp-convert/issues/347) None of the converters are operational (PHP 5.6) | Bug | `question`, `needs review`, `priority: low` | - | Support issue; needs converter checks/logs. Only tangentially PHP 5.6-related. |
