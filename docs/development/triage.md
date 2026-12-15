@@ -91,7 +91,6 @@ None open.
 | [#73](https://github.com/rosell-dk/webp-convert/issues/73) Add support for GIF | Feature | `enhancement`, `priority: low` | - | `gif2webp` exists; decide whether it belongs in this library. |
 | [#240](https://github.com/rosell-dk/webp-convert/issues/240) Stream wrappers in destination path | Feature | `enhancement`, `priority: low` | - | S3/stream-wrapper support. The restriction is intentional for security; needs a careful design. |
 | [#289](https://github.com/rosell-dk/webp-convert/issues/289) New option for adjusting auto-limit | Feature | `enhancement`, `help wanted`, `priority: low` | 2.10.0 | Planned feature; keep out of patch releases. |
-| [#342](https://github.com/rosell-dk/webp-convert/issues/342) `gd-webp encoding failed` | Bug | `bug`, `needs review`, `priority: low` | - | Analysis posted on the issue ([comment](https://github.com/rosell-dk/webp-convert/issues/342#issuecomment-7737120684)): likely the WebP 16383x16383 px format limit; still needs the sample image and converter log to confirm. Fix direction: upfront dimension check plus attaching the swallowed libgd warning. |
 | [#343](https://github.com/rosell-dk/webp-convert/issues/343) GD empty input / JPEG library error | Bug | `bug`, `needs review`, `priority: low` | - | Needs reproduction; likely invalid/empty source file. |
 | [#344](https://github.com/rosell-dk/webp-convert/issues/344) libpng iTXt warning | Bug | `bug`, `priority: low` | - | Likely a libpng/GD issue; handle or document if it becomes noisy. |
 | [#347](https://github.com/rosell-dk/webp-convert/issues/347) None of the converters are operational (PHP 5.6) | Bug | `question`, `needs review`, `priority: low` | - | Support issue; needs converter checks/logs. Only tangentially PHP 5.6-related. |
@@ -123,6 +122,7 @@ None open.
 
 | Issue | Resolution |
 | --- | --- |
+| [#342](https://github.com/rosell-dk/webp-convert/issues/342) `gd-webp encoding failed` | Fixed by commit `2ef376e` on 2026-12-15: a failed encoding is now diagnosed when it happens — the error message states whether the image dimensions exceed the WebP format limit (16383x16383 pixels) or not, hints at other causes when they do not, and includes the warning captured from Gd instead of swallowing it. Diagnosed as libgd's report when libwebp refuses to encode; most often the 16383px format limit. |
 | [#329](https://github.com/rosell-dk/webp-convert/issues/329) `WarningLoggerTrait::logLn()` access level | Fixed by commit `fefdb3c` and included since 2.3.1. Closed on 2026-12-13. |
 | [#354](https://github.com/rosell-dk/webp-convert/issues/354) warning logger cleanup | Fixed via PR #355; closed for 2.9.7. |
 | [#362](https://github.com/rosell-dk/webp-convert/issues/362) `require-public-ip` connection pinning | Fixed and closed; added to milestone 2.9.7. |
