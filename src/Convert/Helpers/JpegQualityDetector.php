@@ -73,16 +73,22 @@ class JpegQualityDetector
     {
         if (ExecWithFallback::anyAvailable()) {
             // Try Imagick using exec, and routing stderr to stdout (the "2>$1" magic)
+            // Note that the format argument is quoted with double quotes. On Windows, the
+            // command is executed through cmd.exe, which does not strip single quotes.
+            // identify would then receive the format argument with the quotes included -
+            // and the quality in the output would be wrapped in quotes as well (#338)
 
             try {
                 ExecWithFallback::exec(
-                    "identify -format '%Q' " . escapeshellarg($filename) . " 2>&1",
+                    'identify -format "%Q" ' . escapeshellarg($filename) . ' 2>&1',
                     $output,
                     $returnCode
                 );
                 //echo 'out:' . print_r($output, true);
                 if ((intval($returnCode) == 0) && (is_array($output)) && (count($output) == 1)) {
-                    return intval($output[0]);
+                    // Do not trust the output blindly - anything else than a plain
+                    // integer is treated as a failure to detect (null is returned)
+                    return self::extractQualityFromOutput($output[0]);
                 }
             } catch (\Exception $e) {
                 // its ok, there are other fish in the sea
@@ -108,25 +114,52 @@ class JpegQualityDetector
     {
         if (ExecWithFallback::anyAvailable()) {
             // Try GraphicsMagick
+            // (regarding the double quotes around the format argument, see the comment in
+            // the detectQualityOfJpgUsingImageMagick method - the same applies here)
             try {
                 ExecWithFallback::exec(
-                    "gm identify -format '%Q' " . escapeshellarg($filename) . " 2>&1",
+                    'gm identify -format "%Q" ' . escapeshellarg($filename) . ' 2>&1',
                     $output,
                     $returnCode
                 );
                 if ((intval($returnCode) == 0) && (is_array($output)) && (count($output) == 1)) {
-                    $quality = intval($output[0]);
+                    $quality = self::extractQualityFromOutput($output[0]);
 
                     // It seems that graphicsmagick is (currently) never able to detect the quality!
                     // - and always returns 75 as a fallback
                     // We shall therefore treat 75 as a failure to detect. (#209)
-                    if ($quality == 75) {
+                    if (is_null($quality) || ($quality == 75)) {
                         return null;
                     }
                     return $quality;
                 }
             } catch (\Exception $e) {
             } catch (\Throwable $e) {
+            }
+        }
+        return null;
+    }
+
+
+    /**
+     * Extract a quality value from the output of an identify command.
+     *
+     * The output must be a plain integer (1-100). Anything else is treated as a failure to
+     * detect and null is returned. This protects against output that is not a quality, such
+     * as a quality wrapped in single quotes - which is what identify produces on Windows, if
+     * the format argument has been quoted with single quotes, as cmd.exe does not strip those
+     * quotes (#338). Note that intval() would convert such output to 0.
+     *
+     * @param  string  $outputLine  The output of the identify command (expected to be one line)
+     * @return int|null  The quality, or null, if the output could not be parsed
+     */
+    private static function extractQualityFromOutput($outputLine)
+    {
+        $value = trim($outputLine);
+        if (preg_match('/^[0-9]+$/', $value, $matches)) {
+            $quality = intval($matches[0]);
+            if (($quality > 0) && ($quality <= 100)) {
+                return $quality;
             }
         }
         return null;
