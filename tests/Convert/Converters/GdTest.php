@@ -49,6 +49,59 @@ class GdTest extends CompatibleTestCase
         reset_pretending();
     }
 
+    public function testSupportsLossless()
+    {
+        $gd = $this->createGd('test.png');
+        $expected = function_exists('imagewebp') && defined('IMG_WEBP_LOSSLESS');
+
+        $this->assertSame($expected, $gd->supportsLossless());
+    }
+
+    public function testLosslessEncodingProducesLosslessWebP()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') ||
+            !function_exists('imagecreatefrompng') || !defined('IMG_WEBP_LOSSLESS')) {
+            $this->markTestSkipped('GD lossless WebP encoding is not supported.');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Gd::convert($source, $destination, ['encoding' => 'lossless']);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertTrue($this->webpHasChunk($webp, 'VP8L'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    private function webpHasChunk($webp, $chunkType)
+    {
+        if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {
+            return false;
+        }
+
+        $length = strlen($webp);
+        for ($offset = 12; $offset + 8 <= $length;) {
+            $chunkSize = unpack('V', substr($webp, $offset + 4, 4));
+            $chunkSize = $chunkSize[1];
+            if ($chunkSize > $length - $offset - 8) {
+                return false;
+            }
+            if (substr($webp, $offset, 4) == $chunkType) {
+                return true;
+            }
+            $offset += 8 + $chunkSize + ($chunkSize % 2);
+        }
+
+        return false;
+    }
+
     // pretend imagewebp is missing
     public function testNotOperational1()
     {

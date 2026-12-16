@@ -3,6 +3,7 @@
 namespace WebPConvert\Convert\Converters;
 
 use WebPConvert\Convert\Converters\AbstractConverter;
+use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
@@ -16,6 +17,8 @@ use WebPConvert\Convert\Exceptions\ConversionFailedException;
  */
 class Gd extends AbstractConverter
 {
+    use EncodingAutoTrait;
+
     /**
      * The maximum width and height (in pixels) supported by the WebP format.
      *
@@ -27,7 +30,7 @@ class Gd extends AbstractConverter
 
     public function supportsLossless()
     {
-        return false;
+        return function_exists('imagewebp') && defined('IMG_WEBP_LOSSLESS');
     }
 
     protected function getUnsupportedDefaultOptions()
@@ -35,7 +38,6 @@ class Gd extends AbstractConverter
         return [
             'alpha-quality',
             'auto-filter',
-            'encoding',
             'low-memory',
             'metadata',
             'method',
@@ -474,8 +476,13 @@ class Gd extends AbstractConverter
         $addedZeroPadding = false;
         set_error_handler(array($this, "errorHandlerWhileCreatingWebP"));
 
-        // This line may trigger log, so we need to do it BEFORE ob_start() !
-        $q = $this->getCalculatedQuality();
+        $options = $this->getOptions();
+        if (($options['encoding'] == 'lossless') && defined('IMG_WEBP_LOSSLESS')) {
+            $q = IMG_WEBP_LOSSLESS;
+        } else {
+            // This line may trigger log, so we need to do it BEFORE ob_start() !
+            $q = $this->getCalculatedQuality();
+        }
 
         ob_start();
 
