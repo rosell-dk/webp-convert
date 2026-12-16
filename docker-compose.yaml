@@ -1,0 +1,7 @@
+services:
+  test:
+    build: .
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: composer test-no-cov

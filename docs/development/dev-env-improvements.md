@@ -48,6 +48,11 @@ this file is a memory bank, not a plan of record.
    command that works regardless of the host PHP. PHPUnit 9.6.38 from the host `vendor/`
    works inside the Linux containers, so `composer install` per container is not needed
    for quick runs.
+
+   **Done 2026-12-16:** added `docker-compose.yaml` with a `test` service (builds from the
+   Dockerfile, mounts the checkout, runs `composer test-no-cov`) and a `composer test-docker`
+   script wrapping `docker compose run --rm --build test`. AGENTS.md now uses the Compose
+   one-liner for full runs and for focused Gd tests.
 4. **Stop the image-convert suite from dirtying its working tree.** Its GdTest
    overwrites *tracked* fixtures (`tests/images/test.jpg.avif`, `test.jpg.png`) and
    creates untracked ones (`test.png.avif`) on every full run. Either make those tests

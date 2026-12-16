@@ -91,13 +91,15 @@ even with the default 128M `memory_limit`. Judge phpcs/phpstan by their own summ
 (phpcs prints nothing on success, phpstan prints `[OK] No errors`); the surrounding shell
 can report non-zero exit codes and red text even on success.
 
-Docker alternative:
+Docker alternative (uses the host `vendor/`; no `composer install` in the container needed):
 
 ```bash
-docker build -t webp-convert-dev .
-docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer install
-docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
+composer test-docker
+# Run any command in the same image:
+docker compose run --rm --build test php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
 ```
+
+The Compose service builds from the Dockerfile, so Dockerfile changes are picked up.
 
 Before finishing a change, at minimum run the focused test file plus `composer phpcs-all`. Run `composer ci` for larger or riskier changes.
 
@@ -243,12 +245,10 @@ Errors are wrapped in `ConversionFailedException` subclasses. `Stack` only throw
 - `tests/Convert/Converters/pretend.inc` simulates missing functions/extensions. It is included at the bottom of relevant test files and must be reset with `reset_pretending()`.
 - Real converter tests skip or adapt when an extension/binary is unavailable; keep that graceful behaviour.
 - The Gd converter tests need GD with webp support. The local PHP has no GD, but the
-  `webp-convert-dev` image is built with it. Rebuild the image after Dockerfile changes,
-  then run the tests there:
+  Docker test service does. Run them with:
 
   ```bash
-  docker build -t webp-convert-dev .
-  docker run --rm -v ${PWD}:/app -w /app webp-convert-dev php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
+  docker compose run --rm --build test php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
   ```
 
   The Windows-host `vendor/` works fine inside the Linux container.
