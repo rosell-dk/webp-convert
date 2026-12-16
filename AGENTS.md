@@ -137,7 +137,7 @@ When writing in forums or on GitHub (issue comments, PR descriptions, discussion
 
 `_Written with AI assistance (model: Big Pickle, provider: opencode)._`
 
-Commit messages are deliberately compact: a short imperative subject, a brief body only when it adds context, and an issue reference such as `Closes #123`. The issue reference also links the change to the release notes entry.
+Commit messages are deliberately compact: a short imperative subject, a brief body only when it adds context, and an issue reference such as `Closes #123`. The issue reference also links the change to the release notes entry. Also end commit messages with stating that it was written with AI assistance and the model used.
 
 Useful commands:
 
