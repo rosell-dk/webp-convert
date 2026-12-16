@@ -321,8 +321,13 @@ class GdTest extends CompatibleTestCase
                 );
 
                 // The detailed message must quote what Gd reported, so that the user gets to
-                // know *why* the load failed (#343)
-                $this->assertMatchesRegularExpression2('/Empty input file/', $e->getDetailedMessage());
+                // know *why* the load failed. The exact warning text varies between GD/libjpeg
+                // builds, so do not depend on a particular phrase (#343)
+                $this->assertMatchesRegularExpression2(
+                    '/source file could not be loaded as an image/',
+                    $e->getDetailedMessage()
+                );
+                $this->assertMatchesRegularExpression2('/Gd reported: "[^"]+"/', $e->getDetailedMessage());
             } finally {
                 restore_error_handler();
             }
@@ -336,7 +341,8 @@ class GdTest extends CompatibleTestCase
     // it must end in our own ConversionFailedException (beware that some frameworks -
     // ie Magento - turns PHP warnings into exceptions, which before the fix made the
     // conversion abort with a raw and puzzling exception) - and the reason that Gd
-    // reported ("Empty input file") must make it to the conversion log
+    // reported (the wording varies between GD/libjpeg builds) must make it to the
+    // conversion log
     public function testConvertOnEmptySource()
     {
         self::resetPretending();
@@ -385,7 +391,7 @@ class GdTest extends CompatibleTestCase
             );
 
             // The reason that Gd reported must have made it to the conversion log
-            $this->assertMatchesRegularExpression2('/Empty input file/', $logger->getText("\n"));
+            $this->assertMatchesRegularExpression2('/Gd reported: "[^"]+"/', $logger->getText("\n"));
         } finally {
             unlink($source);
         }

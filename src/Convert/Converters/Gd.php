@@ -229,9 +229,9 @@ class Gd extends AbstractConverter
     {
         $mimeType = $this->getMimeTypeOfSource();
 
-        // The imagecreatefrom* functions emits warnings when the file cannot be read or decoded
-        // (an empty file ie results in "gd-jpeg: JPEG library reports unrecoverable error:
-        // Empty input file"). We install a temporary error handler in order to catch these.
+        // The imagecreatefrom* functions emit warnings when the file cannot be read or decoded
+        // (the exact wording varies between GD/libjpeg builds). We install a temporary error
+        // handler in order to catch these.
         // It serves two purposes:
         // - It provides the reason for a failed load, which we include in the exception message
         // - It prevents the warnings from escaping unhandled. Beware that some frameworks
