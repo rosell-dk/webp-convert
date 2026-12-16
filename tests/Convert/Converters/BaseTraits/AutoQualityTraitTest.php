@@ -78,6 +78,42 @@ class AutoQualityTraitTest extends TestCase
         $this->assertSame(61, $result);
     }
 
+    public function testAutoLimitHeadroom25Percent()
+    {
+        $converter = SuccessGuaranteedConverter::createInstance(
+            self::getImagePath('small-q61.jpg'),
+            self::getImagePath('small-q61.jpg.webp'),
+            [
+                'quality' => 81,
+                'auto-limit' => true,
+                'auto-limit-headroom' => 25,
+            ]
+        );
+
+        if ($converter->isQualityDetectionRequiredButFailing()) {
+            $this->markTestSkipped('JPEG quality detection is unavailable');
+        }
+        $this->assertSame(66, $converter->getCalculatedQuality());
+    }
+
+    public function testAutoLimitHeadroom100Percent()
+    {
+        $converter = SuccessGuaranteedConverter::createInstance(
+            self::getImagePath('small-q61.jpg'),
+            self::getImagePath('small-q61.jpg.webp'),
+            [
+                'quality' => 81,
+                'auto-limit' => true,
+                'auto-limit-headroom' => 100,
+            ]
+        );
+
+        if ($converter->isQualityDetectionRequiredButFailing()) {
+            $this->markTestSkipped('JPEG quality detection is unavailable');
+        }
+        $this->assertSame(81, $converter->getCalculatedQuality());
+    }
+
     public function testAutoQualityDeprecatedOptions()
     {
         $converter = SuccessGuaranteedConverter::createInstance(

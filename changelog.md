@@ -5,6 +5,7 @@ All notable releases of webp-convert, newest release first. The notes and dates 
 ## Upcoming
 
 **Fixes**
+- Added the `auto-limit-headroom` option for keeping JPEG auto-limits between the detected source quality and the requested quality (#289)
 - The Gd converter now supports lossless and automatic lossless/lossy encoding on PHP 8.1+ runtimes with `IMG_WEBP_LOSSLESS` available (#370). Thanks to @rosell-dk for reporting
 
 ## [2.9.9](https://github.com/rosell-dk/webp-convert/releases/tag/2.9.9) (2026-12-16)

@@ -28,7 +28,20 @@ Type:         boolean
 Default:      true
 Supported by: all
 ```
-Limits the quality to be no more than that of the jpeg. The option is only relevant when converting jpegs to lossy webp. To be functional, webp-convert needs to be able to detect the quality of the jpeg, which requires ImageMagick or GraphicsMagick. Read about the option in the [introduction](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-quality). In 2.7.0, it will become possible to adjust the limit with a new option. I'm currently debating with myself how this should work. Your comments and opinions would be appreciated - [here](https://github.com/rosell-dk/webp-convert/issues/289)    
+Limits the quality to be no more than that of the jpeg. The option is only relevant when converting jpegs to lossy webp. To be functional, webp-convert needs to be able to detect the quality of the jpeg, which requires ImageMagick or GraphicsMagick. Use `auto-limit-headroom` to adjust how closely the result follows the detected quality. Read about the option in the [introduction](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-quality).
+
+### `auto-limit-headroom`
+```
+Type:         integer (0-100)
+Default:      0
+Supported by: all
+```
+An extra knob that softens the auto-limit. For example, if you request quality 80 and the source JPEG is detected as quality 40, pure auto-limit converts at quality 40. Set `auto-limit-headroom` to 0 if you want that result, or add a percentage of the gap between 40 and 80:
+
+- 50 percent gives quality 60.
+- 100 percent gives quality 80, effectively disabling the lowering effect.
+
+The option has no effect unless `auto-limit` is enabled and the JPEG quality can be detected.<br><br>
 
 ### `converter` (new in 2.8.0)
 ```

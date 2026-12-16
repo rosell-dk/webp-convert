@@ -121,6 +121,22 @@ trait OptionsTrait
                     'display' => "option('encoding') != 'lossless'"
                 ]
             ]],
+            ['auto-limit-headroom', 'int', [
+                'title' => 'Auto-limit headroom',
+                'description' =>
+                    'An extra knob that softens the auto-limit. For example, with requested quality 80 ' .
+                    'and detected JPEG quality 40, 0 percent produces 40, 50 percent produces 60, and ' .
+                    '100 percent produces 80. The option only applies when auto-limit is enabled and ' .
+                    'the JPEG quality can be detected.',
+                'default' => 0,
+                'minimum' => 0,
+                'maximum' => 100,
+                'ui' => [
+                    'component' => 'slider',
+                    'advanced' => true,
+                    'display' => "option('encoding') != 'lossless'"
+                ]
+            ]],
             ['alpha-quality', 'int', [
                 'title' => 'Alpha quality',
                 'description' =>
