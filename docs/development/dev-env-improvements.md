@@ -21,39 +21,12 @@ this file is a memory bank, not a plan of record.
   docker run --rm -v ${PWD}:/app -w /app webp-express-wordpress:php8.3-fpm php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
   ```
 
-  That image belongs to another project though — fine to borrow, but the proper fix is
-  giving `webp-convert-dev` webp-enabled GD (see proposal 1).
+  That image belongs to another project though; it is no longer needed —
+  `webp-convert-dev` now has webp-enabled GD.
 
 ## Improvement proposals (ranked)
 
-1. **GD with webp support in `webp-convert-dev`.** Extend the Dockerfile with
-   `docker-php-ext-install gd` plus the needed `-dev` libs (libjpeg, libpng, libwebp,
-   zlib). This makes `docker run ... webp-convert-dev composer test` actually cover the
-   Gd converter, removes the dependence on the borrowed webp-express image, and makes
-   the AGENTS.md workaround unnecessary. Single highest-value change.
-
-   **Done 2026-12-16:** the `-dev` libs were already installed; the missing piece was
-   `--with-webp` on `docker-php-ext-configure gd`. The rebuilt image reports
-   `imagewebp()` available and runs `GdTest.php` green (15 tests, 64 assertions). AGENTS.md
-   now points at the rebuilt `webp-convert-dev` image instead of the borrowed one.
-2. **Bake the PHPStan memory limit into the composer script**
-   (`"phpstan": "vendor/bin/phpstan analyse src --level=4 --memory-limit=1G"`), so the
-   default 128M crash documented in AGENTS.md disappears instead of being worked around.
-
-   **Done 2026-12-16:** added `--memory-limit=1G` to the `phpstan` script in `composer.json`
-   and removed the manual workaround from AGENTS.md. Verified with a cleared PHPStan result
-   cache: a cold run previously crashed at 128M, now reports `[OK] No errors`.
-3. **One-liner for dockerised test runs.** A `docker-compose.yaml` with a test service
-   or a composer script such as `test-docker` would give agents and humans a single
-   command that works regardless of the host PHP. PHPUnit 9.6.38 from the host `vendor/`
-   works inside the Linux containers, so `composer install` per container is not needed
-   for quick runs.
-
-   **Done 2026-12-16:** added `docker-compose.yaml` with a `test` service (builds from the
-   Dockerfile, mounts the checkout, runs `composer test-no-cov`) and a `composer test-docker`
-   script wrapping `docker compose run --rm --build test`. AGENTS.md now uses the Compose
-   one-liner for full runs and for focused Gd tests.
-4. **Stop the image-convert suite from dirtying its working tree.** Its GdTest
+1. **Stop the image-convert suite from dirtying its working tree.** Its GdTest
    overwrites *tracked* fixtures (`tests/images/test.jpg.avif`, `test.jpg.png`) and
    creates untracked ones (`test.png.avif`) on every full run. Either make those tests
    write to `sys_get_temp_dir()` or make the generated outputs ignored, like
