@@ -9,6 +9,7 @@ All notable releases of webp-convert, newest release first. The notes and dates 
 - Better error message when the Gd encoding fails (#342). Thanks to @sunilit42 for reporting
 - The Gd converter now handles load failures properly (#343). This especially bit frameworks that turn PHP warnings into exceptions (Magento 2 does). Thanks to @shyopat for reporting
 - The conversion log now explains harmless libpng iTXt warnings (#344). Thanks to @Wangmafei for reporting.
+- Prevent a PHP fatal in the Gd converter for images exceeding WebP's 16383 x 16383 pixel limit (#369)
 
 ## [2.9.8](https://github.com/rosell-dk/webp-convert/releases/tag/2.9.8) (2026-12-14)
 

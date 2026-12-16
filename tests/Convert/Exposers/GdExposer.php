@@ -61,6 +61,11 @@ class GdExposer extends AbstractConverterExposer {
         return $this->callPrivateFunction('getErrorMessagesForFailedEncoding', null, $gdReported, $image);
     }
 
+    public function doActualConvert()
+    {
+        return $this->callPrivateFunction('doActualConvert', null);
+    }
+
 
 /*
     public function checkOperationality()
