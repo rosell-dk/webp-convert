@@ -31,6 +31,11 @@ this file is a memory bank, not a plan of record.
    zlib). This makes `docker run ... webp-convert-dev composer test` actually cover the
    Gd converter, removes the dependence on the borrowed webp-express image, and makes
    the AGENTS.md workaround unnecessary. Single highest-value change.
+
+   **Done 2026-12-16:** the `-dev` libs were already installed; the missing piece was
+   `--with-webp` on `docker-php-ext-configure gd`. The rebuilt image reports
+   `imagewebp()` available and runs `GdTest.php` green (15 tests, 64 assertions). AGENTS.md
+   now points at the rebuilt `webp-convert-dev` image instead of the borrowed one.
 2. **Bake the PHPStan memory limit into the composer script**
    (`"phpstan": "vendor/bin/phpstan analyse src --level=4 --memory-limit=1G"`), so the
    default 128M crash documented in AGENTS.md disappears instead of being worked around.

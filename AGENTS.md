@@ -242,12 +242,13 @@ Errors are wrapped in `ConversionFailedException` subclasses. `Stack` only throw
 - `tests/Convert/TestConverters/` contains fake converters such as `SuccessGuaranteedConverter` and `FailureGuaranteedConverter`; use them to test stack behaviour without external binaries.
 - `tests/Convert/Converters/pretend.inc` simulates missing functions/extensions. It is included at the bottom of relevant test files and must be reset with `reset_pretending()`.
 - Real converter tests skip or adapt when an extension/binary is unavailable; keep that graceful behaviour.
-- The Gd converter tests need GD with webp support, which neither the local PHP nor the
-  `webp-convert-dev` image has (`imagewebp()` is missing). Run them with an image that has
-  it - on this machine `webp-express-wordpress:php8.3-fpm` works:
+- The Gd converter tests need GD with webp support. The local PHP has no GD, but the
+  `webp-convert-dev` image is built with it. Rebuild the image after Dockerfile changes,
+  then run the tests there:
 
   ```bash
-  docker run --rm -v ${PWD}:/app -w /app webp-express-wordpress:php8.3-fpm php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
+  docker build -t webp-convert-dev .
+  docker run --rm -v ${PWD}:/app -w /app webp-convert-dev php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
   ```
 
   The Windows-host `vendor/` works fine inside the Linux container.
