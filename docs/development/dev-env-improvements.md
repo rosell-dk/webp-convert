@@ -4,7 +4,7 @@ Learnings and proposals from working on #343 (Gd load-failure handling), collect
 2026-12-15 for a future effort to improve the dev environment. Nothing here is urgent;
 this file is a memory bank, not a plan of record.
 
-## Verified state of the local environment (as of 2026-12-15)
+## Verified state of the local environment (2026-12-15; resolved 2026-12-16)
 
 - Host PHP is 8.4.27 (Windows) with **no GD extension at all**, so no converter test
   that needs GD can run locally.
@@ -23,6 +23,21 @@ this file is a memory bank, not a plan of record.
 
   That image belongs to another project though; it is no longer needed —
   `webp-convert-dev` now has webp-enabled GD.
+
+The bullets above describe the starting point, not the current setup. The improvements
+made on 2026-12-16 are summarised below.
+
+## Resolved improvements (2026-12-16)
+
+- `Dockerfile`: GD is now configured with `--with-webp`, so `webp-convert-dev` actually
+  exercises the Gd converter.
+- `composer.json`: the `phpstan` script sets `--memory-limit=1G`, avoiding the cold-cache
+  128M crash.
+- `docker-compose.yaml` + `composer test-docker`: one command runs the suite in Docker,
+  using the host `vendor/`; focused runs use `docker compose run --rm --build test ...`.
+- image-convert: converter tests write generated outputs to `sys_get_temp_dir()` via
+  `ConverterTestHelper::getTempDestination()`, so they no longer overwrite tracked
+  fixtures in `tests/images/`.
 
 ## Improvement proposals (ranked)
 

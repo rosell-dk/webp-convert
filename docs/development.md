@@ -34,8 +34,10 @@ composer phpunit tests/Serve/ServeConvertedTest.php
 ```
 
 **Running tests in Docker**
-- Set up the docker image (follow instructions further down in this readme)
-- ```docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test```
+
+`composer test-docker` builds the image from the Dockerfile and runs the suite using the
+host `vendor/` (no `composer install` inside the container needed). See
+[Docker test service](#docker-test-service) for details and single-file runs.
 
 
 
@@ -89,18 +91,13 @@ When releasing:
 
 
 
-### Setting the docker image up
-cd into folder and run the following to build an image:
-```bash
-docker build -t webp-convert-dev .
-```
+### Docker test service
 
-Run composer install:
-```bash
-docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer install
-```
+`docker-compose.yaml` defines a `test` service that builds from the Dockerfile, mounts
+this checkout at `/app`, and runs `composer test-no-cov`. It uses the host `vendor/`, so
+dependencies only need to be installed on the host.
 
-### Running the unit tests in docker
 ```bash
-docker run --rm -it -v ${PWD}:/app -w /app webp-convert-dev composer test
+composer test-docker
+docker compose run --rm --build test php vendor/bin/phpunit tests/Convert/Converters/GdTest.php
 ```
