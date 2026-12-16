@@ -95,22 +95,25 @@ The library can be used to create a *WebP On Demand* solution, which automatical
 
 ## Projects using WebP Convert
 
-### CMS plugins using WebP Convert
-This library is used as the engine to provide webp conversions to a handful of platforms. Hopefully this list will be growing over time. Currently there are plugins / extensions / modules / whatever the term is for the following CMS'es (ordered by [market share](https://w3techs.com/technologies/overview/content_management/all)):
+There are [many projects using WebP Convert](https://packagist.org/packages/rosell-dk/webp-convert/dependents?order_by=downloads). Here are some of the more notable ones:
 
-- [Wordpress](https://github.com/rosell-dk/webp-express)
-- [Drupal 7](https://github.com/HDDen/Webp-Drupal-7)
-- [Contao](https://github.com/postyou/contao-webp-bundle)
-- [Kirby](https://github.com/S1SYPHOS/kirby-webp)
-- [October CMS](https://github.com/OFFLINE-GmbH/oc-responsive-images-plugin/)
+### CMS / platform integrations
+
+- WordPress: [WebP Express](https://wordpress.org/plugins/webp-express/)
+- Magento 2: [Yireo WebP2](https://github.com/yireo/Yireo_Webp2), [Swissup WebP](https://github.com/swissup/module-webp), [Landofcoder WebP2](https://github.com/landofcoder/module-magento-2-webp2)
+- Shopware 6: [Yireo WebP](https://github.com/yireo-shopware6/shopware6-webp)
+- Contao: [contao-webp-bundle](https://github.com/postyou/contao-webp-bundle)
+- October CMS: [ResponsiveImages](https://github.com/OFFLINE-GmbH/oc-responsive-images-plugin/)
+- Kirby: [kirby-webp](https://github.com/MRFD/kirby-webp)
+- SilverStripe: [WebP Substitution](https://github.com/Quinn-Interactive/silverstripe-webp-substitution)
+- Drupal 10/11: [WebP Image Converter](https://www.drupal.org/project/image_webp_converter)
+- Drupal 7: [WebP Drupal 7](https://github.com/HDDen/Webp-Drupal-7)
 
 ### Other projects using WebP Convert
 
-- [webp-convert-cloud-service](https://github.com/rosell-dk/webp-convert-cloud-service)
-A cloud service based on WebPConvert
-
-- [webp-convert-concat](https://github.com/rosell-dk/webp-convert-concat)
-The webp-convert library and its dependents as a single PHP file (or two)
+- [webp-convert-cloud-service](https://github.com/rosell-dk/webp-convert-cloud-service): A cloud service based on WebPConvert
+- [webp-convert-concat](https://github.com/rosell-dk/webp-convert-concat): The webp-convert library and its dependents as a single PHP file (or two)
+- [sourcebroker/webp](https://github.com/sourcebroker/webp): WebP conversion scenarios for TYPO3/Deployer workflows
 
 ## Supporting WebP Convert
 
