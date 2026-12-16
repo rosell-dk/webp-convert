@@ -26,12 +26,7 @@ this file is a memory bank, not a plan of record.
 
 ## Improvement proposals (ranked)
 
-1. **Stop the image-convert suite from dirtying its working tree.** Its GdTest
-   overwrites *tracked* fixtures (`tests/images/test.jpg.avif`, `test.jpg.png`) and
-   creates untracked ones (`test.png.avif`) on every full run. Either make those tests
-   write to `sys_get_temp_dir()` or make the generated outputs ignored, like
-   webp-convert does. Until then: `git checkout -- tests/images/...` after each run
-   (documented in AGENTS.md).
+_None outstanding as of 2026-12-16._
 
 ## Testing patterns worth reusing
 
