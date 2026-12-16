@@ -39,6 +39,10 @@ this file is a memory bank, not a plan of record.
 2. **Bake the PHPStan memory limit into the composer script**
    (`"phpstan": "vendor/bin/phpstan analyse src --level=4 --memory-limit=1G"`), so the
    default 128M crash documented in AGENTS.md disappears instead of being worked around.
+
+   **Done 2026-12-16:** added `--memory-limit=1G` to the `phpstan` script in `composer.json`
+   and removed the manual workaround from AGENTS.md. Verified with a cleared PHPStan result
+   cache: a cold run previously crashed at 128M, now reports `[OK] No errors`.
 3. **One-liner for dockerised test runs.** A `docker-compose.yaml` with a test service
    or a composer script such as `test-docker` would give agents and humans a single
    command that works regardless of the host PHP. PHPUnit 9.6.38 from the host `vendor/`

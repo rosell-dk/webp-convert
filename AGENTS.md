@@ -86,10 +86,10 @@ composer phpcbf src    # auto-fix where possible
 composer ci            # test + phpcs + composer validate + phpstan
 ```
 
-Note: on this machine PHPStan crashes with the default 128M memory limit — run it as
-`vendor/bin/phpstan analyse src --level=4 --memory-limit=1G`. Judge phpcs/phpstan by their
-own summary output (phpcs prints nothing on success, phpstan prints `[OK] No errors`);
-the surrounding shell can report non-zero exit codes and red text even on success.
+Note: the `phpstan` Composer script sets `--memory-limit=1G`, so `composer phpstan` works
+even with the default 128M `memory_limit`. Judge phpcs/phpstan by their own summary output
+(phpcs prints nothing on success, phpstan prints `[OK] No errors`); the surrounding shell
+can report non-zero exit codes and red text even on success.
 
 Docker alternative:
 
