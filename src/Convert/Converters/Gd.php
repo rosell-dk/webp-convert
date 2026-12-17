@@ -660,7 +660,9 @@ class Gd extends AbstractConverter
         }
 
         if ($this->getMimeTypeOfSource() == 'image/png') {
-            if (function_exists('version_compare')) {
+            // On PHP 7+, "bundled (2.1.0 compatible)" is not a reliable GD library version.
+            $hasUnreliableGdVersion = (PHP_VERSION_ID >= 70000) && (strpos($versionString, 'bundled') === 0);
+            if (!$hasUnreliableGdVersion && function_exists('version_compare')) {
                 if (version_compare($versionString, "2.1.1", "<=")) {
                     $this->logLn(
                         'BEWARE: Your version of Gd looses the alpha chanel when converting to webp.' .

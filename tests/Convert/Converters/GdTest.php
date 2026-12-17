@@ -57,6 +57,32 @@ class GdTest extends CompatibleTestCase
         $this->assertSame($expected, $gd->supportsLossless());
     }
 
+    public function testDoesNotWarnForBundledGdVersionStringOnPhp7OrLater()
+    {
+        if (PHP_VERSION_ID < 70000 || !extension_loaded('gd') || !function_exists('imagewebp') ||
+            !function_exists('imagecreatefrompng')) {
+            $this->markTestSkipped('This test requires PHP 7+ with GD and WebP support.');
+        }
+
+        $gdVersion = gd_info()['GD Version'];
+        if (strpos($gdVersion, 'bundled') !== 0) {
+            $this->markTestSkipped('This test requires PHP 7+ with a bundled GD version label.');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $logger = new BufferLogger();
+
+        try {
+            Gd::convert($source, $destination, ['encoding' => 'lossy'], $logger);
+            $this->assertSame(false, strpos($logger->getText("\n"), 'BEWARE:'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
     public function testLosslessEncodingProducesLosslessWebP()
     {
         if (!extension_loaded('gd') || !function_exists('imagewebp') ||
