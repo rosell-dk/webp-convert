@@ -103,6 +103,8 @@ What should we have done instead? We should have converted with a quality around
 
 As unnecessary large conversions are rarely desirable, this library per default limits the quality setting so it does not exceed that of the source. This functionality requires that either *imagemagick*, *graphicsmagick* or *imagick* is installed (not necessarily compiled with webp support). When they are, all converters will have the "auto-limit" functionality. Otherwise, only *wpc* will support it (provided that one of these libraries is installed on the server of the cloud service).
 
+The limit is strict by default. If the detection is uncertain, or if you consider the WebP quality scale to be different from the JPEG scale, use the `auto-limit-headroom` option to convert partway between the detected quality and the requested quality. With a detected quality of 50, a requested quality of 80 and 50 percent headroom, the WebP quality becomes 65. The default is 0 percent, which keeps the strict limit.
+
 How much can be gained? A lot!
 The following low quality (q=50) jpeg weighs 54 kb. If this is converted to webp with quality=80, the size of the converted file is 52kb - almost no reduction! With auto-limit, the quality of the webp will be set to 50, and the size will be 34kb. Visually, the results are indistinguable.
 
@@ -241,6 +243,12 @@ Here is a quick overview of the few ones discussed here.
 | jpeg              | -                  | -                   | Array of options which will be merged into the other options when source is a JPEG |
 | png               | -                  | -                   | Array of options which will be merged into the other options when source is a PNG  |
 | skip              | false              | false               | If true, conversion will be skipped (ie for skipping png conversion for some converters) |
+
+
+### Version >= 2.10
+| Option            | Default (jpeg)     | Default (png)       | Description                                                                        |
+| ----------------- | ------------------ | ------------------- | ---------------------------------------------------------------------------------- |
+| auto-limit-headroom | 0                | 0                   | Percentage of the gap to the requested quality to add back after auto-limit. Only relevant when `auto-limit` is enabled and the JPEG quality is detected |
 
 
 ## More info

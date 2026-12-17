@@ -78,7 +78,10 @@ class AutoQualityTraitTest extends TestCase
         $this->assertSame(61, $result);
     }
 
-    public function testAutoLimitHeadroom25Percent()
+    /**
+     * @dataProvider autoLimitHeadroomProvider
+     */
+    public function testAutoLimitHeadroom($headroom, $expectedQuality)
     {
         $converter = SuccessGuaranteedConverter::createInstance(
             self::getImagePath('small-q61.jpg'),
@@ -86,21 +89,64 @@ class AutoQualityTraitTest extends TestCase
             [
                 'quality' => 81,
                 'auto-limit' => true,
-                'auto-limit-headroom' => 25,
+                'auto-limit-headroom' => $headroom,
             ]
         );
 
         if ($converter->isQualityDetectionRequiredButFailing()) {
             $this->markTestSkipped('JPEG quality detection is unavailable');
         }
-        $this->assertSame(66, $converter->getCalculatedQuality());
+        $this->assertSame($expectedQuality, $converter->getCalculatedQuality());
     }
 
-    public function testAutoLimitHeadroom100Percent()
+    public function autoLimitHeadroomProvider()
+    {
+        return [
+            [0, 61],
+            [25, 66],
+            [50, 71],
+            [100, 81],
+        ];
+    }
+
+    public function testAutoLimitHeadroomIgnoredWhenQualityDetectionFails()
+    {
+        $converter = SuccessGuaranteedConverter::createInstance(
+            self::getImagePath('text-with-jpg-extension.jpg'),
+            self::getImagePath('text-with-jpg-extension.jpg.webp'),
+            [
+                'max-quality' => 70,
+                'quality' => 'auto',
+                'default-quality' => 60,
+                'auto-limit-headroom' => 100,
+            ]
+        );
+
+        $this->assertTrue($converter->isQualityDetectionRequiredButFailing());
+        $this->assertSame(60, $converter->getCalculatedQuality());
+    }
+
+    public function testAutoLimitHeadroomIgnoredWhenAutoLimitDisabled()
     {
         $converter = SuccessGuaranteedConverter::createInstance(
             self::getImagePath('small-q61.jpg'),
             self::getImagePath('small-q61.jpg.webp'),
+            [
+                'quality' => 81,
+                'auto-limit' => false,
+                'auto-limit-headroom' => 100,
+            ]
+        );
+
+        $this->assertFalse($converter->isQualityDetectionRequiredButFailing());
+        $this->assertSame(81, $converter->getCalculatedQuality());
+    }
+
+    public function testAutoLimitHeadroomIgnoredForPng()
+    {
+        $converter = SuccessGuaranteedConverter::createInstance(
+            self::getImagePath('test.png'),
+            self::getImagePath('test.png.webp'),
             [
                 'quality' => 81,
                 'auto-limit' => true,
@@ -108,9 +154,7 @@ class AutoQualityTraitTest extends TestCase
             ]
         );
 
-        if ($converter->isQualityDetectionRequiredButFailing()) {
-            $this->markTestSkipped('JPEG quality detection is unavailable');
-        }
+        $this->assertFalse($converter->isQualityDetectionRequiredButFailing());
         $this->assertSame(81, $converter->getCalculatedQuality());
     }
 

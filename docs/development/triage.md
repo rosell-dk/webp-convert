@@ -90,7 +90,6 @@ None open.
 | [#56](https://github.com/rosell-dk/webp-convert/issues/56) `max-filesize` | Feature | `enhancement`, `help wanted`, `priority: low` | - | Useful guard against out-of-memory and oversized uploads. |
 | [#73](https://github.com/rosell-dk/webp-convert/issues/73) Add support for GIF | Feature | `enhancement`, `priority: low` | - | `gif2webp` exists; decide whether it belongs in this library. |
 | [#240](https://github.com/rosell-dk/webp-convert/issues/240) Stream wrappers in destination path | Feature | `enhancement`, `priority: low` | - | S3/stream-wrapper support. The restriction is intentional for security; needs a careful design. |
-| [#289](https://github.com/rosell-dk/webp-convert/issues/289) New option for adjusting auto-limit | Feature | `enhancement`, `help wanted`, `priority: low` | 2.10.0 | Planned feature; keep out of patch releases. |
 | [#352](https://github.com/rosell-dk/webp-convert/issues/352) Use `X-Accel-Redirect` instead of `readfile` | Feature | `enhancement`, `idea`, `priority: low` | - | Performance improvement for serving originals. |
 | [#356](https://github.com/rosell-dk/webp-convert/issues/356) WebP to WebP support | Feature | `enhancement`, `priority: low` | - | Needs an API/format decision. |
 
