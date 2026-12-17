@@ -486,7 +486,7 @@ class Gd extends AbstractConverter
         set_error_handler(array($this, "errorHandlerWhileCreatingWebP"));
 
         if ($useLossless) {
-            $q = IMG_WEBP_LOSSLESS;
+            $q = constant('IMG_WEBP_LOSSLESS');  // Will always go through, as supportsLossless passed above
         } else {
             // This line may trigger log, so we need to do it BEFORE ob_start() !
             $q = $this->getCalculatedQuality();
