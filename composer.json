@@ -49,13 +49,8 @@
   "authors": [
     {
       "name": "Bjørn Rosell",
-      "homepage": "https://www.bitwise-it.dk/contact",
+      "homepage": "https://ko-fi.com/rosell",
       "role": "Project Author"
-    },
-    {
-      "name": "Martin Folkers",
-      "homepage": "https://twobrain.io",
-      "role": "Collaborator"
     }
   ],
   "require": {
@@ -66,7 +61,7 @@
   },
   "suggest": {
       "ext-gd": "to use GD extension for converting. Note: Gd must be compiled with webp support",
-      "ext-imagick": "to use Imagick extension for converting. Note: Gd must be compiled with webp support",
+      "ext-imagick": "to use Imagick extension for converting. Note: imagick must be compiled with webp support",
       "ext-vips": "to use Vips extension for converting."
   },
   "require-dev": {
