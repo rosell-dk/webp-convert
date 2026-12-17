@@ -63,7 +63,7 @@ This option has been deprecated. See why [here](https://github.com/rosell-dk/web
 ```
 Type:          string  ("lossy" | "lossless" | "auto")
 Default:       "auto"
-Supported by:  cwebp, vips, ffmpeg, imagick, gmagick, imagemagick and graphicsmagick  (gd always uses lossy encoding, ewww uses lossless for pngs and lossy for jpegs)
+Supported by:  cwebp, vips, ffmpeg, imagick, gmagick, imagemagick, graphicsmagick and gd  (gd supports lossless/auto only on PHP 8.1+ with `IMG_WEBP_LOSSLESS` available; on other GD builds, `auto` falls back to lossy and explicit `lossless` fails; ewww uses lossless for pngs and lossy for jpegs)
 ```
 Set encoding for the webp. If you choose "auto", webp-convert will convert to both lossy and lossless and pick the smallest result. Read more about this option in the ["lossy/lossless" section in the introduction](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding).<br><br>
 

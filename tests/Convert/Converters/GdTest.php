@@ -106,6 +106,79 @@ class GdTest extends CompatibleTestCase
         }
     }
 
+    public function testAutoEncodingProducesUsableWebP()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') ||
+            !function_exists('imagecreatefrompng') || !defined('IMG_WEBP_LOSSLESS')) {
+            $this->markTestSkipped('GD lossless WebP encoding is not supported.');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Gd::convert($source, $destination, ['encoding' => 'auto']);
+
+            $this->assertTrue(file_exists($destination));
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAutoEncodingFallsBackToLossyWhenLosslessNotSupported()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefrompng')) {
+            $this->markTestSkipped('GD WebP is not available.');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $gd = new GdNoLossless($source, $destination, ['encoding' => 'auto']);
+
+        try {
+            $gd->doConvert();
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'VP8L'));
+            $this->assertTrue($this->webpHasChunk($webp, 'VP8 '));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testExplicitLosslessFailsWhenNotSupported()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefrompng')) {
+            $this->markTestSkipped('GD WebP is not available.');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $gd = new GdNoLossless($source, $destination, ['encoding' => 'lossless']);
+
+        try {
+            $gd->doConvert();
+            $this->fail('Expected ConversionFailedException was not thrown');
+        } catch (ConversionFailedException $e) {
+            $this->assertTrue(strpos($e->getMessage(), 'IMG_WEBP_LOSSLESS') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
     private function webpHasChunk($webp, $chunkType)
     {
         if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {
@@ -707,3 +780,11 @@ class GdTest extends CompatibleTestCase
 }
 
 require_once('pretend.inc');
+
+class GdNoLossless extends Gd
+{
+    public function supportsLossless()
+    {
+        return false;
+    }
+}

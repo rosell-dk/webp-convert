@@ -473,11 +473,19 @@ class Gd extends AbstractConverter
         //    Do NOT call $this->logLn
         // --------------------------------- (start of danger zone)
 
+        $options = $this->getOptions();
+        $useLossless = ($options['encoding'] == 'lossless');
+        if ($useLossless && !$this->supportsLossless()) {
+            throw new ConversionFailedException(
+                'Gd cannot encode lossless WebP on this system (IMG_WEBP_LOSSLESS is not available). ' .
+                'Lossless WebP encoding requires PHP 8.1+ and a GD build with libwebp lossless support.'
+            );
+        }
+
         $addedZeroPadding = false;
         set_error_handler(array($this, "errorHandlerWhileCreatingWebP"));
 
-        $options = $this->getOptions();
-        if (($options['encoding'] == 'lossless') && defined('IMG_WEBP_LOSSLESS')) {
+        if ($useLossless) {
             $q = IMG_WEBP_LOSSLESS;
         } else {
             // This line may trigger log, so we need to do it BEFORE ob_start() !
