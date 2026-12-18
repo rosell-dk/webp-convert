@@ -1,11 +1,11 @@
-.php_cs.cache
-composer.lock
-composer.phar
+/.tmp
+/build
 /vendor
 /tests/*.webp
 /tests/images/*.webp
-.idea
-/build
-coverage.clover
 .phpunit.result.cache
 .env
+.php_cs.cache
+composer.lock
+composer.phar
+coverage.clover
