@@ -58,6 +58,11 @@ class AbstractConverterExposer extends BaseExposer {
         $this->callPrivateFunction('createWritableDestinationFolder', AbstractConverter::class);
     }
 
+    public function explainItxtWarningIfAny($text)
+    {
+        $this->callPrivateFunction('explainItxtWarningIfAny', AbstractConverter::class, $text);
+    }
+
 /*
     public function getDefaultOptions()
     {

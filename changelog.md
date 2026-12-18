@@ -2,6 +2,10 @@
 
 Releases of webp-convert, newest release first
 
+## Upcoming
+
+- The conversion log no longer explains iTXt warnings that are not harmless. Only the known libpng compression warnings are explained, so warnings such as `iTXt: CRC error` are not followed by "nothing to worry about" (#372)
+
 ## [2.10.0](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.0) (2026-12-17)
 
 - **New option!**: Added the `auto-limit-headroom` option, which keeps JPEG auto-limits between the detected source quality and the requested quality. It defaults to 0 percent, preserving the strict auto-limit behavior (#289)
