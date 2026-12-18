@@ -91,13 +91,11 @@ None open.
 | [#73](https://github.com/rosell-dk/webp-convert/issues/73) Add support for GIF | Feature | `enhancement`, `priority: low` | - | `gif2webp` exists; decide whether it belongs in this library. |
 | [#240](https://github.com/rosell-dk/webp-convert/issues/240) Stream wrappers in destination path | Feature | `enhancement`, `priority: low` | - | S3/stream-wrapper support. The restriction is intentional for security; needs a careful design. |
 | [#352](https://github.com/rosell-dk/webp-convert/issues/352) Use `X-Accel-Redirect` instead of `readfile` | Feature | `enhancement`, `idea`, `priority: low` | - | Performance improvement for serving originals. |
-| [#356](https://github.com/rosell-dk/webp-convert/issues/356) WebP to WebP support | Feature | `enhancement`, `priority: low` | - | Needs an API/format decision. |
 
 ### P4 - backlog
 
 | Issue | Type | Labels | Milestone | Notes |
 | --- | --- | --- | --- | --- |
-| [#99](https://github.com/rosell-dk/webp-convert/issues/99) Pure PHP converter | Feature | `idea`, `priority: backlog` | - | Availability idea; no maintainable pure-PHP implementation yet. |
 | [#187](https://github.com/rosell-dk/webp-convert/issues/187) Low priority issues (meta) | Task | `idea`, `priority: backlog` | - | Meta tracker; keep as a reference or close when no longer useful. |
 | [#188](https://github.com/rosell-dk/webp-convert/issues/188) Prevent WPC from retrying the same failure | Feature | `enhancement`, `idea`, `priority: backlog` | - | Pairs with #189; needs persistent failure tracking. |
 | [#189](https://github.com/rosell-dk/webp-convert/issues/189) Timeouts | Feature | `enhancement`, `idea`, `priority: backlog` | - | Broad design work; see #188. |
@@ -112,7 +110,6 @@ None open.
 | [#333](https://github.com/rosell-dk/webp-convert/issues/333) Extract file handling | Task | `enhancement`, `priority: backlog` | - | Refactor. |
 | [#334](https://github.com/rosell-dk/webp-convert/issues/334) Extract abstract converter | Task | `enhancement`, `priority: backlog` | - | Large refactor; overlaps with the image-convert fork. |
 | [#341](https://github.com/rosell-dk/webp-convert/issues/341) Advantage over `imagewebp()` | Task | `question`, `priority: backlog` | - | Usage question; can be answered from the docs. |
-| [#348](https://github.com/rosell-dk/webp-convert/issues/348) Convert JPEG/PNG to WebP with PHP | Task | `question`, `priority: backlog` | - | Usage/support question. |
 
 ## Recently resolved
 
