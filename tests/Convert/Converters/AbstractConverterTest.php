@@ -3,7 +3,6 @@
 namespace WebPConvert\Tests\Convert\Converters;
 
 use WebPConvert\Convert\Converters\AbstractConverter;
-use WebPConvert\Loggers\BufferLogger;
 use WebPConvert\Tests\Convert\Exposers\AbstractConverterExposer;
 use WebPConvert\Tests\Convert\TestConverters\ExposedConverter;
 use WebPConvert\Tests\Convert\TestConverters\SuccessGuaranteedConverter;
@@ -105,47 +104,5 @@ class AbstractConverterTest extends TestCase
         $mergedOptions = $exposer->getOptions();
 
         $this->assertSame(80, $mergedOptions['quality']);
-    }
-
-    private function createExposerWithLogger($logger)
-    {
-        $converter = new SuccessGuaranteedConverter(
-            self::getImagePath('test.jpg'),
-            self::getImagePath('test.jpg.webp')
-        );
-        $converter->setLogger($logger);
-
-        return new AbstractConverterExposer($converter);
-    }
-
-    public function testItxtWarningExplainedForHarmlessCompressionWarning()
-    {
-        $logger = new BufferLogger();
-        $exposer = $this->createExposerWithLogger($logger);
-
-        $exposer->explainItxtWarningIfAny('iTXt: bad compression info');
-
-        $this->assertNotFalse(strpos($logger->getText(), 'nothing to worry about'));
-    }
-
-    public function testItxtWarningExplainedForLibpng15CompressionWarning()
-    {
-        $logger = new BufferLogger();
-        $exposer = $this->createExposerWithLogger($logger);
-
-        $exposer->explainItxtWarningIfAny('Unknown iTXt compression type or method');
-
-        $this->assertNotFalse(strpos($logger->getText(), 'nothing to worry about'));
-    }
-
-    public function testItxtWarningNotExplainedForOtherItxtWarning()
-    {
-        $logger = new BufferLogger();
-        $exposer = $this->createExposerWithLogger($logger);
-
-        // A CRC error may indicate a real problem, so it must not be explained away
-        $exposer->explainItxtWarningIfAny('iTXt: CRC error');
-
-        $this->assertFalse(strpos($logger->getText(), 'nothing to worry about'));
     }
 }

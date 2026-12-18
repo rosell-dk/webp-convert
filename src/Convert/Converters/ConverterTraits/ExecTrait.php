@@ -3,6 +3,7 @@
 namespace WebPConvert\Convert\Converters\ConverterTraits;
 
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
+use WebPConvert\Convert\Helpers\ItxtWarning;
 use ExecWithFallback\ExecWithFallback;
 
 /**
@@ -16,8 +17,6 @@ trait ExecTrait
 {
 
     abstract protected function logLn($msg, $style = '');
-    // Provided by LoggerTrait (via AbstractConverter)
-    abstract protected function explainItxtWarningIfAny($text);
 
 
     /**
@@ -89,7 +88,10 @@ trait ExecTrait
                 $this->logLn(print_r($line, true));
             }
             $this->logLn('');
-            $this->explainItxtWarningIfAny(implode("\n", $output));
+            $text = implode("\n", $output);
+            if (ItxtWarning::isHarmless($text)) {
+                $this->logLn(ItxtWarning::getHarmlessExplanation());
+            }
         }
     }
 
