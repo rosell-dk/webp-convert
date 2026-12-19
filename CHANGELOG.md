@@ -4,6 +4,7 @@ Releases of webp-convert, newest release first
 
 ## Upcoming
 
+- Restored the pre-2.10.0 behavior for Gd when lossless WebP is requested on a runtime without lossless support: it now falls back to lossy and logs a warning by default. Set the new `allow-lossy-fallback` option to `false` to fail with an error instead (#373)
 - The conversion log no longer explains iTXt warnings that are not harmless. Only the known libpng compression warnings are explained, so warnings such as `iTXt: CRC error` are not followed by "nothing to worry about" (#372)
 
 ## [2.10.0](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.0) (2026-12-17)

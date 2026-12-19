@@ -75,6 +75,18 @@ trait OptionsTrait
                     'links' => [['Guide', $introMd . '#auto-selecting-between-losslesslossy-encoding']],
                 ]
             ]],
+            ['allow-lossy-fallback', 'boolean', [
+                'title' => 'Allow lossy fallback',
+                'description' =>
+                    'When "encoding" is set to "lossless" but the converter/runtime cannot produce lossless WebP, ' .
+                    'fall back to lossy encoding instead of failing. ' .
+                    'Mostly relevant for the Gd converter, which only supports lossless on newer builds',
+                'default' => true,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true,
+                ]
+            ]],
             ['quality', 'int', [
                 'title' => 'Quality (Lossy)',
                 'description' =>

@@ -157,7 +157,7 @@ class GdTest extends CompatibleTestCase
         }
     }
 
-    public function testExplicitLosslessFailsWhenNotSupported()
+    public function testExplicitLosslessFallsBackToLossyWhenNotSupportedByDefault()
     {
         if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefrompng')) {
             $this->markTestSkipped('GD WebP is not available.');
@@ -165,7 +165,32 @@ class GdTest extends CompatibleTestCase
 
         $source = self::getImagePath('test.png');
         $destination = $source . '.' . uniqid('', true) . '.webp';
-        $gd = new GdNoLossless($source, $destination, ['encoding' => 'lossless']);
+        $bufferLogger = new BufferLogger();
+        $gd = new GdNoLossless($source, $destination, ['encoding' => 'lossless'], $bufferLogger);
+
+        try {
+            $gd->doConvert();
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertFalse($this->webpHasChunk($webp, 'VP8L'));
+            $this->assertTrue($this->webpHasChunk($webp, 'VP8 '));
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'Falling back to lossy encoding') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testExplicitLosslessThrowsWhenFallbackDisabled()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefrompng')) {
+            $this->markTestSkipped('GD WebP is not available.');
+        }
+
+        $source = self::getImagePath('test.png');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $gd = new GdNoLossless($source, $destination, ['encoding' => 'lossless', 'allow-lossy-fallback' => false]);
 
         try {
             $gd->doConvert();
