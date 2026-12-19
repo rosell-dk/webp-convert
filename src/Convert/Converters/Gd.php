@@ -470,12 +470,6 @@ class Gd extends AbstractConverter
      */
     protected function tryConverting($image)
     {
-        // Danger zone!
-        //    Using output buffering to generate image.
-        //    In this zone, Do NOT do anything that might produce unwanted output
-        //    Do NOT call $this->logLn
-        // --------------------------------- (start of danger zone)
-
         $options = $this->getOptions();
         $useLossless = ($options['encoding'] == 'lossless');
         if ($useLossless && !$this->supportsLossless()) {
@@ -504,6 +498,12 @@ class Gd extends AbstractConverter
             // This line may trigger log, so we need to do it BEFORE ob_start() !
             $q = $this->getCalculatedQuality();
         }
+
+        // Danger zone!
+        //    Using output buffering to generate image.
+        //    In this zone, Do NOT do anything that might produce unwanted output
+        //    Do NOT call $this->logLn
+        // --------------------------------- (start of danger zone)
 
         ob_start();
 
