@@ -484,7 +484,7 @@ class Gd extends AbstractConverter
             if (!empty($options['allow-lossy-fallback'])) {
                 $this->logLn(
                     'Warning: ' . $msg . ' Falling back to lossy encoding. ' .
-                    'If you would prefer a fail instead, use set allow-lossy-fallback to false'
+                    'If you would prefer a fail instead, set allow-lossy-fallback to false'
                 );
                 $useLossless = false;
             } else {
