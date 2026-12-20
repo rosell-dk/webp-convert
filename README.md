@@ -119,9 +119,10 @@ There are [many projects using WebP Convert](https://packagist.org/packages/rose
 
 You can support my work on this repo by [buying me a Coffee](https://ko-fi.com/rosell). (I've cut down on my coffeine intake, but still enjoy drinking symbolic coffee!)
 
-## Upcoming in 2.10.0:
+## New 2.10.0:
 - The Gd converter now supports lossless and automatic lossless/lossy encoding on PHP 8.1+ runtimes with `IMG_WEBP_LOSSLESS` available (#370)
 - Added the [auto-limit-headroom](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/options.md#auto-limit-headroom) option, which is a fine-tuning option for auto-limit (#289). It defaults to 0 percent so the strict auto-limit behavior is unchanged; I plan to tune the default in 3.0.0.
+- Added `allow-lossy-fallback` option which controls what happens when `encoding` is set to `lossless` but the converter/runtime cannot produce lossless WebP - but can produce lossy. Default is to allow fallback (actually the option was added in 2.10.1. Default matches pre 2.10.0 behaviour)
 
 ## New in 2.9.0:
 - When exec() is unavailable, alternatives are now tried (emulations with proc_open(), passthru() etc). Using [this library](https://github.com/rosell-dk/exec-with-fallback) to do it.
