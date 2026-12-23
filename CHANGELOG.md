@@ -2,13 +2,16 @@
 
 Releases of webp-convert, newest release first
 
-## [2.10.3](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.3) (2026-12-23)
+## [2.10.4](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.4) (2026-12-23)
 
 - Encoding auto no longer crashes on hosts that disable `getmypid()` (Kinsta does). The function was only used to make the temporary lossy/lossless file names unique, so it is now called only when available, falling back to the uniqueness that `uniqid()` already provides (#375). Thanks to the WebP Express user who reported it on the WordPress support forum (@sergeymirza2md).
 
-## [2.10.2](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.2) (2026-12-23)
+## [2.10.3](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.3) (2026-12-23)
 
 - The Wpc and Ewww converters no longer disable TLS certificate verification when sending requests to their APIs. An attacker with an on-path network position could otherwise present any certificate, capture the api key and the images being converted, and return forged conversion results (#374). Reported through VulnCheck by an external security researcher.
+
+## [2.10.2](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.2) (2026-12-23)
+Nothing new (mistake release)
 
 ## [2.10.1](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.1) (2026-12-20)
 
