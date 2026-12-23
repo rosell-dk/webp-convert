@@ -8,6 +8,7 @@ use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\Syst
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Helpers\ItxtWarning;
+use WebPConvert\Helpers\GifInfo;
 
 /**
  * Convert images to webp using gd extension.
@@ -106,12 +107,63 @@ class Gd extends AbstractConverter
                 }
                 break;
 
+            case 'image/gif':
+                if (!function_exists('imagecreatefromgif')) {
+                    throw new SystemRequirementsNotMetException(
+                        'Gd has been compiled without GIF support and can therefore not convert this GIF image.'
+                    );
+                }
+                $this->checkGifAnimationLossIsAllowed();
+                break;
+
             case 'image/jpeg':
                 if (!function_exists('imagecreatefromjpeg')) {
                     throw new SystemRequirementsNotMetException(
                         'Gd has been compiled without Jpeg support and can therefore not convert this jpeg image.'
                     );
                 }
+        }
+    }
+
+    /**
+     * Check that converting the GIF source will not silently lose animation.
+     *
+     * Gd only loads the first frame of a GIF, so an animated GIF would become a
+     * static WebP. That is only allowed when the allow-animation-loss option is
+     * true (in which case we log a warning). Otherwise we fail this converter,
+     * so that the Stack can try another converter.
+     *
+     * @throws SystemRequirementsNotMetException  if the GIF is animated and animation loss is not allowed
+     * @throws InvalidInputException  if the GIF could not be inspected for animation
+     */
+    private function checkGifAnimationLossIsAllowed()
+    {
+        try {
+            $isAnimated = GifInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            // GifInfo throws the helpers InvalidInputException, which the Stack does not
+            // catch as a conversion failure - translate it, so the Stack can fall back
+            throw new InvalidInputException(
+                'Failed to inspect the GIF source',
+                'The GIF source could not be inspected for animation: ' . $e->getMessage()
+            );
+        }
+
+        if (!$isAnimated) {
+            return;
+        }
+
+        $msg = 'Gd cannot preserve animation when converting GIFs (it only loads the first frame)';
+        if (!empty($this->options['allow-animation-loss'])) {
+            $this->logLn(
+                'Warning: ' . $msg . '. The resulting WebP will be static (first frame only). ' .
+                'Continuing because allow-animation-loss is true'
+            );
+        } else {
+            throw new SystemRequirementsNotMetException(
+                $msg . '. If you would prefer converting only the first frame, ' .
+                'set the allow-animation-loss option to true, or use another converter'
+            );
         }
     }
 
@@ -225,7 +277,7 @@ class Gd extends AbstractConverter
      * Create Gd image resource from source
      *
      * @throws  InvalidInputException  if mime type is unsupported or could not be detected
-     * @throws  ConversionFailedException  if imagecreatefrompng or imagecreatefromjpeg fails
+     * @throws  ConversionFailedException  if imagecreatefrompng, imagecreatefromjpeg or imagecreatefromgif fails
      * @return  resource|\GdImage  $image  The created image
      */
     private function createImageResource()
@@ -252,6 +304,11 @@ class Gd extends AbstractConverter
                 case 'image/jpeg':
                     $image = imagecreatefromjpeg($this->source);
                     $loadFunctionName = 'imagecreatefromjpeg()';
+                    break;
+
+                case 'image/gif':
+                    $image = imagecreatefromgif($this->source);
+                    $loadFunctionName = 'imagecreatefromgif()';
                     break;
 
                 default:
@@ -680,7 +737,8 @@ class Gd extends AbstractConverter
             }
         }
 
-        if ($this->getMimeTypeOfSource() == 'image/png') {
+        $mimeTypeOfSource = $this->getMimeTypeOfSource();
+        if ($mimeTypeOfSource == 'image/png') {
             // On PHP 7+, "bundled (2.1.0 compatible)" is not a reliable GD library version.
             $hasUnreliableGdVersion = (PHP_VERSION_ID >= 70000) && (strpos($versionString, 'bundled') === 0);
             if (!$hasUnreliableGdVersion && function_exists('version_compare')) {
@@ -701,6 +759,11 @@ class Gd extends AbstractConverter
             }
 
             // Try to set alpha blending
+            $this->trySettingAlphaBlending($image);
+        }
+
+        if ($mimeTypeOfSource == 'image/gif') {
+            // GIFs can contain a transparent color, so preserve alpha like for PNGs
             $this->trySettingAlphaBlending($image);
         }
 

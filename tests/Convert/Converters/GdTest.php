@@ -204,6 +204,102 @@ class GdTest extends CompatibleTestCase
         }
     }
 
+    public function testConvertStaticGif()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefromgif')) {
+            $this->markTestSkipped('GD GIF/WebP is not available.');
+        }
+
+        $source = self::getImagePath('test.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Gd::convert($source, $destination, ['encoding' => 'lossy']);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedGifThrowsWhenAnimationLossNotAllowed()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefromgif')) {
+            $this->markTestSkipped('GD GIF/WebP is not available.');
+        }
+
+        $source = self::getImagePath('animated.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Gd::convert($source, $destination, ['encoding' => 'lossy']);
+            $this->fail('Expected ConversionFailedException was not thrown');
+        } catch (ConversionFailedException $e) {
+            $this->assertTrue(strpos($e->getMessage(), 'allow-animation-loss') !== false);
+            $this->assertTrue(stripos($e->getMessage(), 'animation') !== false);
+            $this->assertFalse(file_exists($destination));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedGifConvertsFirstFrameWhenAnimationLossAllowed()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefromgif')) {
+            $this->markTestSkipped('GD GIF/WebP is not available.');
+        }
+
+        $source = self::getImagePath('animated.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            Gd::convert(
+                $source,
+                $destination,
+                ['encoding' => 'lossy', 'allow-animation-loss' => true],
+                $bufferLogger
+            );
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+
+            // The result is a static WebP (first frame only) - no ANIM chunk
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+
+            // The loss of animation must be logged as a warning
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'allow-animation-loss') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    // pretend imagecreatefromgif is missing
+    public function testCheckConvertabilityGifWithoutGifSupport()
+    {
+        global $pretend;
+
+        $gd = $this->createGd('test.gif');
+        self::resetPretending();
+
+        $pretend['functionsNotExisting'] = ['imagecreatefromgif'];
+        $this->expectException(SystemRequirementsNotMetException::class);
+        $gd->checkConvertability();
+        $pretend['functionsNotExisting'] = [];
+    }
+
     private function webpHasChunk($webp, $chunkType)
     {
         if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {

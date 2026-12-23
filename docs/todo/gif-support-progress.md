@@ -1,14 +1,14 @@
 # GIF support (issue #73) — implementation progress
 
 > Tracking document for the `gif-support` branch. Intended to help review and to draft the PR description.
-> Analysis/plan: [`gif-support.md`](./gif-support.md) (untracked, by Big Pickle).
+> Analysis/plan: [`gif-support.md`](./gif-support.md) (commit `54d7ecc`, by Big Pickle).
 > Issue: https://github.com/rosell-dk/webp-convert/issues/73
 
 ## Scope / decisions
 
 - Implement GIF support in **webp-convert only** on this branch.
 - Port to `image-convert` later, once the feature is ready here (separate change, adapted to that repo's conventions).
-- Animated GIFs must not silently lose animation. Converters that cannot preserve animation should fail clearly (so `Stack` can fall back), unless a new `allow-animation-loss` option (default `false`) is set. *Option implemented (uncommitted) — no converter reads it yet.*
+- Animated GIFs must not silently lose animation. Converters that cannot preserve animation should fail clearly (so `Stack` can fall back), unless a new `allow-animation-loss` option (default `false`) is set. *Implemented in Gd; other converters pending.*
 - Must-have: `gif2webp` path for the Cwebp converter (animated GIF → animated WebP). *Not implemented yet.*
 - Decision: **bundle `gif2webp` binaries like `cwebp`** (precompiled 1.6.0 per OS, same discovery/hash/exec-bit/`WEBPCONVERT_GIF2WEBP_PATH` override pattern), rather than system-only. *Implementation pending.*
 - Workflow: changes are shown for review and committed only after approval.
@@ -54,7 +54,7 @@
   - WebP is still rejected by default; a custom allowlist (`['image/webp']`) is honoured.
   - Non-image files are rejected (`InvalidImageTypeException`); missing files throw `TargetNotFoundException`.
 
-### 3. Option contract: `allow-animation-loss` + `gif` plumbing — *uncommitted, awaiting review*
+### 3. Option contract: `allow-animation-loss` + `gif` plumbing — commit `893fe3a`
 
 - `src/Convert/Converters/BaseTraits/OptionsTrait.php`:
   - New general boolean option `allow-animation-loss` (near `allow-lossy-fallback`), default **`false`**, advanced checkbox UI. When a converter cannot preserve animation: `false` = fail that converter (Stack tries the next); `true` = convert first frame to a static WebP (converter must warn).
@@ -69,6 +69,21 @@
   - GIF quality defaults to `85` like PNG.
   - `gif` sub-options merge for a GIF source; they do not merge for a JPEG source.
 
+### 4. Gd converter GIF support — *uncommitted, awaiting review*
+
+- `src/Convert/Converters/Gd.php`:
+  - `checkConvertability()`: new `image/gif` case — requires `imagecreatefromgif()`, then checks animation via `GifInfo` (`checkGifAnimationLossIsAllowed()`).
+  - Animated GIF + `allow-animation-loss=false` (default): fails with `SystemRequirementsNotMetException` ("Gd cannot preserve animation when converting GIFs (it only loads the first frame)… set the allow-animation-loss option to true, or use another converter"), so `Stack` falls through to the next converter.
+  - Animated GIF + `allow-animation-loss=true`: logs a warning (first frame only, static result) and converts the first frame.
+  - Uninspectable/malformed GIF: the helpers `InvalidInputException` from `GifInfo` is translated to a conversion-failed `InvalidInputException`, so `Stack` treats it as a converter failure instead of aborting.
+  - `createImageResource()`: new `image/gif` case using `imagecreatefromgif()` (within the existing warning-capturing error handler).
+  - `doActualConvert()`: GIFs get `trySettingAlphaBlending()` like PNGs (transparent color index), while the old-Gd alpha-loss "BEWARE" warnings remain PNG-only.
+- Tests added to `tests/Convert/Converters/GdTest.php` (verified red before, green after; skip when GD GIF/WebP support is missing):
+  - static GIF converts and produces a static WebP (no `ANIM` chunk).
+  - animated GIF without `allow-animation-loss` throws `ConversionFailedException` mentioning `allow-animation-loss`, and writes no destination.
+  - animated GIF with `allow-animation-loss=true` converts to a static WebP (no `ANIM` chunk) and logs the warning.
+  - `checkConvertability()` fails when `imagecreatefromgif` is pretended missing.
+
 ## Verification so far
 
 | Check | Result |
@@ -78,27 +93,28 @@
 | `php vendor/bin/phpunit tests/Helpers` | OK (54 tests) |
 | `php vendor/bin/phpunit tests/Php56CompatibilityTest.php` | OK |
 | `php vendor/bin/phpunit tests/Convert/Converters/AbstractConverterTest.php` | OK (11 tests, incl. new option-contract tests) |
+| `php vendor/bin/phpunit tests/Convert/Converters/GdTest.php` (local GD) | OK (26 tests, incl. 4 new GIF tests) |
+| `docker compose run --rm --build test php vendor/bin/phpunit tests/Convert/Converters/GdTest.php --filter "Gif\|AnimatedGif"` | OK (4 tests, Linux GD) |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
 
-- GIF passes input validation, but **no converter supports it yet** — conversion will fail.
-- `GifInfo::isAnimated()` exists but is **not wired into any converter** yet; `allow-animation-loss` exists but no converter reads it yet.
+- **Gd** supports GIF: static GIFs convert; animated GIFs fail unless `allow-animation-loss=true` (then first frame + warning).
+- Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it) — conversion via Stack will fail unless Gd is in the stack and animation loss is allowed/not applicable.
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. Gd converter: `imagecreatefromgif()` support; animated GIF fails unless `allow-animation-loss=true` (then first frame + warning).
-2. Cwebp converter: bundled/discovered `gif2webp` for GIF sources; clear failure when unavailable; map/ignore unsupported `cwebp` options.
-3. Imagick extension: animation-preserving path (coalesce/writeImages) if verified; otherwise gate with `allow-animation-loss`.
-4. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
-5. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
-6. Docs/metadata: `README.md`, `composer.json`, converting docs (incl. documenting `allow-animation-loss` in `docs/v2.0/converting/options.md`), `changelog.md` (`## Upcoming`).
-7. Port to `image-convert` (adapted, with its own tests).
+1. Cwebp converter: bundled/discovered `gif2webp` for GIF sources; clear failure when unavailable; map/ignore unsupported `cwebp` options.
+2. Imagick extension: animation-preserving path (coalesce/writeImages) if verified; otherwise gate with `allow-animation-loss`.
+3. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
+4. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
+5. Docs/metadata: `README.md`, `composer.json`, converting docs (incl. documenting `allow-animation-loss` in `docs/v2.0/converting/options.md`), `changelog.md` (`## Upcoming`).
+6. Port to `image-convert` (adapted, with its own tests).
 
 ## Open questions
 
-- Animated GIF with a static-only converter: convertability failure vs operationality failure? (Prefer a clear failure that lets `Stack` continue.)
+- Animated GIF with a static-only converter: settled for Gd as a convertability (`checkConvertability()`) failure via `SystemRequirementsNotMetException`, which `Stack` catches and falls through on. Keep this pattern for other static-only converters unless a case suggests otherwise.
 - Cloud converters (Ewww/Wpc): how to detect animation loss remotely?
 - `gif` in docs everywhere `jpeg`/`png` are mentioned? (option plumbing done; docs pending)
 - Separate "supports animated GIF" capability signal for converter metadata/UI?
@@ -109,5 +125,7 @@
 | --- | --- |
 | `a23a609` | Add animated GIF detection helper |
 | `ef4b12e` | Accept GIF as a source image type |
+| `54d7ecc` | GIF support (issue #73) — analysis / implementation starting point |
 | `8183438` | Track GIF support progress |
-| — (uncommitted) | Option contract: `allow-animation-loss` + `gif` option plumbing |
+| `893fe3a` | Add allow-animation-loss option and gif option plumbing |
+| — (uncommitted) | Gd GIF support (static + animation-loss gate) |
