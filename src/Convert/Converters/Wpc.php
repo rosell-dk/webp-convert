@@ -740,8 +740,7 @@ class Wpc extends AbstractConverter
             CURLOPT_POST => 1,
             CURLOPT_POSTFIELDS => $this->createPostData(),
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER => false,
-            CURLOPT_SSL_VERIFYPEER => false
+            CURLOPT_HEADER => false
         ]);
 
         $response = curl_exec($ch);

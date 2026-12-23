@@ -2,6 +2,10 @@
 
 Releases of webp-convert, newest release first
 
+## [2.10.2](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.2) (2026-12-23)
+
+- The Wpc and Ewww converters no longer disable TLS certificate verification when sending requests to their APIs. An attacker with an on-path network position could otherwise present any certificate, capture the api key and the images being converted, and return forged conversion results (#374). Reported through VulnCheck by an external security researcher.
+
 ## [2.10.1](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.1) (2026-12-20)
 
 - Restored the pre-2.10.0 behavior for Gd when lossless WebP is requested on a runtime without lossless support: it now falls back to lossy and logs a warning by default. Set the new `allow-lossy-fallback` option to `false` to fail with an error instead (#373)

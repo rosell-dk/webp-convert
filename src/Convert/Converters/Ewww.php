@@ -178,8 +178,7 @@ class Ewww extends AbstractConverter
             ],
             CURLOPT_POSTFIELDS => $postData,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER => false,
-            CURLOPT_SSL_VERIFYPEER => false
+            CURLOPT_HEADER => false
             ]
         );
 
@@ -274,8 +273,7 @@ class Ewww extends AbstractConverter
                 'metadata' => 0
             ],
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER => false,
-            CURLOPT_SSL_VERIFYPEER => false
+            CURLOPT_HEADER => false
             ]
         );
 
