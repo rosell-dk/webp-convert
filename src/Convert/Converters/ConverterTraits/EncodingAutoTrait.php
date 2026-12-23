@@ -75,7 +75,11 @@ trait EncodingAutoTrait
     private function convertTwoAndSelectSmallest()
     {
         $destination = $this->getDestination();
-        $unique = str_replace('.', '', uniqid('', true)) . '-' . getmypid();
+        // getmypid() is not available on all hosts (Kinsta disables it, for example).
+        // It is only used to make the temp file names more unique, so fall back to
+        // the uniqueness that uniqid() already provides.
+        $pid = function_exists('getmypid') ? @getmypid() : '';
+        $unique = str_replace('.', '', uniqid('', true)) . ($pid ? '-' . $pid : '');
         $destinationLossless = $destination . '.lossless.' . $unique . '.webp';
         $destinationLossy = $destination . '.lossy.' . $unique . '.webp';
 

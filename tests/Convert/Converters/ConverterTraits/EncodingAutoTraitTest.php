@@ -23,7 +23,7 @@ class EncodingAutoTraitTest extends TestCase
 
     private function tempDir($name)
     {
-        $dir = sys_get_temp_dir() . '/wpc-351-' . $name . '-' . getmypid();
+        $dir = sys_get_temp_dir() . '/wpc-351-' . $name . '-' . str_replace('.', '', uniqid('', true));
         if (!is_dir($dir)) {
             mkdir($dir, 0777, true);
         }
@@ -179,4 +179,29 @@ class EncodingAutoTraitTest extends TestCase
             $this->cleanupDir($dir);
         }
     }
+
+    public function testAutoConversionSucceedsWhenGetmypidIsUnavailable()
+    {
+        global $pretend;
+        reset_pretending();
+        // Hosts such as Kinsta disable getmypid() (see #375)
+        $pretend['functionsNotExisting'] = ['getmypid'];
+
+        $dir = null;
+        try {
+            list($dir, $destination, $warnings) = $this->convertWithBehaviour('no-getmypid', null);
+
+            $this->assertFileExists($destination);
+            $this->assertEmpty($warnings, 'Unexpected warnings: ' . implode(' | ', $warnings));
+            $leftovers = glob($dir . '/*.webp');
+            $this->assertCount(1, (array) $leftovers);
+        } finally {
+            reset_pretending();
+            if ($dir !== null) {
+                $this->cleanupDir($dir);
+            }
+        }
+    }
 }
+
+require_once(__DIR__ . '/../pretend.inc');

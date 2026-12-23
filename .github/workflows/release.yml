@@ -141,7 +141,8 @@ jobs:
       fail-fast: true
       matrix:
         # unfortunately, proc_open is needed by phpunit, so we cannot disable proc_open
-        disabled_functions: ["exec", "exec,passthru,shell_exec,popen"]
+        # getmypid is disabled by hosts such as Kinsta (#375)
+        disabled_functions: ["exec", "exec,passthru,shell_exec,popen", "getmypid"]
     steps:
     - name: Checkout
       uses: actions/checkout@v7
