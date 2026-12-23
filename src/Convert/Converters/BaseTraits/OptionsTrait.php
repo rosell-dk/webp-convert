@@ -41,13 +41,14 @@ trait OptionsTrait
      *  Get the "general" options (options that are standard in the meaning that they
      *  are generally available (unless specifically marked as unsupported by a given converter)
      *
-     *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+     *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      *  @return  array  Array of options
      */
     public function getGeneralOptions($imageType)
     {
-        $isPng = ($imageType == 'png');
+        // GIF is treated like PNG for defaults (ie quality)
+        $isPngOrGif = ($imageType == 'png') || ($imageType == 'gif');
 
         /*
         return [
@@ -87,14 +88,28 @@ trait OptionsTrait
                     'advanced' => true,
                 ]
             ]],
+            ['allow-animation-loss', 'boolean', [
+                'title' => 'Allow animation loss',
+                'description' =>
+                    'When converting an animated GIF with a converter that cannot preserve animation, ' .
+                    'allow the conversion to continue and produce a static WebP (first frame) instead of failing. ' .
+                    'Leave disabled (the default) to fail such conversions, so another converter can be tried. ' .
+                    'Only relevant for GIF sources',
+                'default' => false,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true,
+                ]
+            ]],
             ['quality', 'int', [
                 'title' => 'Quality (Lossy)',
                 'description' =>
                     'Quality for lossy encoding. ' .
                     'In case you enable "auto-limit", you can consider this property a maximum quality.',
-                'default' => ($isPng ? 85 : 75),
+                'default' => ($isPngOrGif ? 85 : 75),
                 'default-png' => 85,
                 'default-jpeg' => 75,
+                'default-gif' => 85,
                 //'minimum' => 0,
                 //'maximum' => 100,
                 "oneOf" => [
@@ -280,10 +295,11 @@ trait OptionsTrait
             //['use-nice', 'boolean', ['default' => false]],
             ['jpeg', 'array', ['default' => []]],
             ['png', 'array', ['default' => []]],
+            ['gif', 'array', ['default' => []]],
 
             // Deprecated options
             ['default-quality', 'int', [
-                'default' => ($isPng ? 85 : 75),
+                'default' => ($isPngOrGif ? 85 : 75),
                 'minimum' => 0,
                 'maximum' => 100,
                 'deprecated' => true]
@@ -295,7 +311,7 @@ trait OptionsTrait
     /**
      *  Get the unique options for a converter
      *
-     *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+     *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      *  @return  array  Array of options
      */
@@ -310,7 +326,7 @@ trait OptionsTrait
      *  The options created here will be available to all converters.
      *  Individual converters may add options by overriding this method.
      *
-     *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+     *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      *  @return void
      */
@@ -325,7 +341,7 @@ trait OptionsTrait
      * Set "provided options" (options provided by the user when calling convert().
      *
      * This also calculates the protected options array, by merging in the default options, merging
-     * jpeg and png options and merging prefixed options (such as 'vips-quality').
+     * jpeg, png and gif options and merging prefixed options (such as 'vips-quality').
      * The resulting options array are set in the protected property $this->options and can be
      * retrieved using the public ::getOptions() function.
      *
@@ -334,7 +350,14 @@ trait OptionsTrait
      */
     public function setProvidedOptions($providedOptions = [])
     {
-        $imageType = ($this->getMimeTypeOfSource() == 'image/png' ? 'png' : 'jpeg');
+        $mimeTypeOfSource = $this->getMimeTypeOfSource();
+        if ($mimeTypeOfSource == 'image/png') {
+            $imageType = 'png';
+        } elseif ($mimeTypeOfSource == 'image/gif') {
+            $imageType = 'gif';
+        } else {
+            $imageType = 'jpeg';
+        }
         $this->createOptions($imageType);
 
         $this->providedOptions = $providedOptions;
@@ -351,6 +374,13 @@ trait OptionsTrait
             if ($this->getMimeTypeOfSource() == 'image/jpeg') {
                 $this->providedOptions = array_merge($this->providedOptions, $this->providedOptions['jpeg']);
                 unset($this->providedOptions['jpeg']);
+            }
+        }
+
+        if (isset($this->providedOptions['gif'])) {
+            if ($this->getMimeTypeOfSource() == 'image/gif') {
+                $this->providedOptions = array_merge($this->providedOptions, $this->providedOptions['gif']);
+                unset($this->providedOptions['gif']);
             }
         }
 
@@ -426,6 +456,10 @@ trait OptionsTrait
                 throw new ConversionSkippedException(
                     'skipped conversion (configured to do so for PNG)'
                 );
+            } elseif (($this->getMimeTypeOfSource() == 'image/gif') && isset($this->options['gif']['skip'])) {
+                throw new ConversionSkippedException(
+                    'skipped conversion (configured to do so for GIF)'
+                );
             } else {
                 throw new ConversionSkippedException(
                     'skipped conversion (configured to do so)'
@@ -445,7 +479,7 @@ trait OptionsTrait
         $implicitlySet = [];
         foreach ($this->options2->getOptionsMap() as $id => $option) {
             if (in_array($id, [
-                'png', 'jpeg', '_skip_input_check', '_suppress_success_message', 'skip', 'log_call_arguments'
+                'png', 'jpeg', 'gif', '_skip_input_check', '_suppress_success_message', 'skip', 'log_call_arguments'
             ])) {
                 continue;
             }
@@ -485,8 +519,8 @@ trait OptionsTrait
             }
             $this->logLn('');
             $this->logLn(
-                'Note that these are the resulting options after merging down the "jpeg" and "png" options and any ' .
-                'converter-prefixed options'
+                'Note that these are the resulting options after merging down the "jpeg", "png" and "gif" options ' .
+                'and any converter-prefixed options'
             );
         }
 
@@ -527,7 +561,7 @@ trait OptionsTrait
       * their setting screens.
       *
       * @param  bool  $filterOutOptionsWithoutUI  If options without UI defined should be filtered out
-      * @param  string   $imageType   (png | jpeg)   The image type - determines the defaults
+      * @param  string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
       *
       * @return array  Array of options definitions - ready to be json encoded, or whatever
       */
@@ -557,7 +591,7 @@ trait OptionsTrait
      * For UI's, as a way to automatically adjust their setting screens.
      *
      * @param  bool  $filterOutOptionsWithoutUI  If options without UI defined should be filtered out
-     * @param  string   $imageType   (png | jpeg)   The image type - determines the defaults
+     * @param  string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      * @return  array  Array of options definitions - ready to be json encoded, or whatever
      */
@@ -595,7 +629,7 @@ trait OptionsTrait
         *  Gets definitions of the converters "general" options. (that is, those options that
         *  It was added in order to give GUI's a way to automatically adjust their setting screens.
         *
-        *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+        *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
         *
         *  @return  array  Array of options definitions - ready to be json encoded, or whatever
         */

@@ -105,4 +105,90 @@ class AbstractConverterTest extends TestCase
 
         $this->assertSame(80, $mergedOptions['quality']);
     }
+
+    /**
+     * @dataProvider imageTypeProvider
+     */
+    public function testAllowAnimationLossDefaultsToFalse($image)
+    {
+        $converter = new SuccessGuaranteedConverter(
+            self::getImagePath($image),
+            self::getImagePath($image . '.webp')
+        );
+
+        $options = (new AbstractConverterExposer($converter))->getOptions();
+
+        $this->assertSame(false, $options['allow-animation-loss']);
+    }
+
+    public function imageTypeProvider()
+    {
+        return [
+            'jpeg' => ['test.jpg'],
+            'png' => ['test.png'],
+            'gif' => ['test.gif'],
+        ];
+    }
+
+    public function testAllowAnimationLossCanBeSet()
+    {
+        $converter = new SuccessGuaranteedConverter(
+            self::getImagePath('test.gif'),
+            self::getImagePath('test.gif.webp'),
+            ['allow-animation-loss' => true]
+        );
+
+        $options = (new AbstractConverterExposer($converter))->getOptions();
+
+        $this->assertSame(true, $options['allow-animation-loss']);
+    }
+
+    public function testGifDefaultQualityIsLikePng()
+    {
+        $converter = new SuccessGuaranteedConverter(
+            self::getImagePath('test.gif'),
+            self::getImagePath('test.gif.webp')
+        );
+
+        $options = (new AbstractConverterExposer($converter))->getOptions();
+
+        $this->assertSame(85, $options['quality']);
+        $this->assertSame(85, $options['default-quality']);
+    }
+
+    public function testGifOptionsAreMergedForGifSource()
+    {
+        $converter = new SuccessGuaranteedConverter(
+            self::getImagePath('test.gif'),
+            self::getImagePath('test.gif.webp'),
+            [
+                'gif' => [
+                    'quality' => 66,
+                    'allow-animation-loss' => true,
+                ],
+            ]
+        );
+
+        $options = (new AbstractConverterExposer($converter))->getOptions();
+
+        $this->assertSame(66, $options['quality']);
+        $this->assertSame(true, $options['allow-animation-loss']);
+    }
+
+    public function testGifOptionsAreNotMergedForJpegSource()
+    {
+        $converter = new SuccessGuaranteedConverter(
+            self::getImagePath('test.jpg'),
+            self::getImagePath('test.jpg.webp'),
+            [
+                'gif' => [
+                    'quality' => 66,
+                ],
+            ]
+        );
+
+        $options = (new AbstractConverterExposer($converter))->getOptions();
+
+        $this->assertSame(75, $options['quality']);
+    }
 }
