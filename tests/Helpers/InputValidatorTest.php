@@ -46,12 +46,12 @@ class InputValidatorTest extends TestCase
     public function testWebpIsNotAnAcceptedSourceByDefault()
     {
         $this->expectException(InvalidImageTypeException::class);
-        InputValidator::checkMimeType(self::imageDir() . '/test.png.webp');
+        InputValidator::checkMimeType(self::imageDir() . '/pre-converted/test.webp');
     }
 
     public function testCustomAllowedMimeTypes()
     {
-        InputValidator::checkMimeType(self::imageDir() . '/test.png.webp', ['image/webp']);
+        InputValidator::checkMimeType(self::imageDir() . '/pre-converted/test.webp', ['image/webp']);
         $this->addToAssertionCount(1);
     }
 

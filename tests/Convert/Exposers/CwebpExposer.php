@@ -2,6 +2,8 @@
 
 namespace WebPConvert\Tests\Convert\Exposers;
 
+use WebPConvert\Convert\Helpers\LibwebpBinaryLocator;
+
 /**
  * Class for exposing otherwise unaccessible methods of AbstractConverter,
  * - so they can be tested
@@ -20,14 +22,26 @@ class CwebpExposer extends AbstractConverterExposer {
         return $this->callPrivateFunction('createCommandLineOptions', null, $version);
     }
 
+    public function createGif2WebpCommandLineOptions($version = '1.6.0')
+    {
+        return $this->callPrivateFunction('createGif2WebpCommandLineOptions', null, $version);
+    }
+
     public function getSuppliedBinariesInfo()
     {
         return $this->getPrivateStaticProperty('suppliedBinariesInfo');
     }
 
+    public function getSuppliedGif2WebpBinariesInfo()
+    {
+        return $this->getPrivateStaticProperty('suppliedGif2WebpBinariesInfo');
+    }
+
     public function ensureSuppliedBinaryIsExecutable($binary)
     {
-        return $this->callPrivateFunction('ensureSuppliedBinaryIsExecutable', null, $binary);
+        // The implementation moved from the Cwebp converter to the LibwebpBinaryLocator helper
+        $locator = new LibwebpBinaryLocator();
+        return $locator->ensureSuppliedBinaryIsExecutable($binary);
     }
 
 }

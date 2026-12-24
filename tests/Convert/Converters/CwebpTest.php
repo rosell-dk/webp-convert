@@ -195,6 +195,112 @@ class CwebpTest extends CompatibleTestCase
     }
 
     /**
+     * @covers ::createGif2WebpCommandLineOptions
+     */
+    public function testCreateGif2WebpCommandLineOptionsLossy()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $options = [
+            'encoding' => 'lossy',
+            'quality' => 70,
+            'method' => 3,
+        ];
+        $cwebp = new Cwebp($source, $source . '.webp', $options);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $commandLineOptions = $cwebpExposer->createGif2WebpCommandLineOptions();
+
+        // Lossy encoding is requested with the -lossy flag (lossless is the default)
+        $this->assertMatchesRegularExpression2('#-lossy#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-mixed#', $commandLineOptions);
+
+        // Metadata is per default none
+        $this->assertMatchesRegularExpression2('#-metadata none#', $commandLineOptions);
+
+        // Quality and method are mapped like for cwebp
+        $this->assertMatchesRegularExpression2('#-q 70#', $commandLineOptions);
+        $this->assertMatchesRegularExpression2('#-m 3#', $commandLineOptions);
+
+        // cwebp-only options must not be passed to gif2webp
+        $this->assertDoesNotMatchRegularExpression2('#-preset#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-alpha_q#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-(\s|^)af(\s|$)#', $commandLineOptions);
+
+        // There must be an output option, and it must be quoted
+        $this->assertMatchesRegularExpression2('#-o [\'"]#', $commandLineOptions);
+    }
+
+    /**
+     * @covers ::createGif2WebpCommandLineOptions
+     */
+    public function testCreateGif2WebpCommandLineOptionsLossless()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $options = [
+            'encoding' => 'lossless',
+            'near-lossless' => 75,
+        ];
+        $cwebp = new Cwebp($source, $source . '.webp', $options);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $commandLineOptions = $cwebpExposer->createGif2WebpCommandLineOptions();
+
+        // Lossless is the gif2webp default - no -lossy or -mixed flag
+        $this->assertDoesNotMatchRegularExpression2('#-lossy#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-mixed#', $commandLineOptions);
+
+        // gif2webp supports -near_lossless like cwebp
+        $this->assertMatchesRegularExpression2('#-near_lossless 75#', $commandLineOptions);
+    }
+
+    /**
+     * encoding-mixed overrides the encoding option (and thus the encoding=auto
+     * two-pass behaviour, which is handled in runActualConvert())
+     *
+     * @covers ::createGif2WebpCommandLineOptions
+     */
+    public function testCreateGif2WebpCommandLineOptionsMixed()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $options = [
+            'encoding' => 'auto',
+            'encoding-mixed' => true,
+            'loop-compatibility' => true,
+            // These are cwebp-only and must be ignored (with a log line) for gif2webp
+            'preset' => 'picture',
+            'size-in-percentage' => 55,
+            'alpha-quality' => 50,
+            'metadata' => 'exif,icc',
+        ];
+        $logger = new BufferLogger();
+        $cwebp = new Cwebp($source, $source . '.webp', $options, $logger);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $commandLineOptions = $cwebpExposer->createGif2WebpCommandLineOptions();
+
+        // Mixed mode must be set, and it must not be combined with -lossy
+        $this->assertMatchesRegularExpression2('#-mixed#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-lossy#', $commandLineOptions);
+
+        // Loop compatibility maps to the gif2webp flag of the same name
+        $this->assertMatchesRegularExpression2('#-loop_compatibility#', $commandLineOptions);
+
+        // cwebp-only options must not be passed along
+        $this->assertDoesNotMatchRegularExpression2('#-preset#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-size \d+#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-alpha_q#', $commandLineOptions);
+
+        // gif2webp does not support exif metadata - it must be filtered out
+        $this->assertMatchesRegularExpression2('#-metadata icc#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#exif#', $commandLineOptions);
+
+        // Ignored options must be explained in the log
+        $log = $logger->getText("\n");
+        $this->assertTrue(strpos($log, 'preset') !== false);
+        $this->assertTrue(strpos($log, 'exif') !== false);
+    }
+
+    /**
      * @covers ::checkOperationality
      */
      public function testOperatinalityException()
@@ -210,6 +316,273 @@ class CwebpTest extends CompatibleTestCase
          //$cwebp = new Cwebp($source, $source . '.webp', $options);
          Cwebp::convert($source, $source . '.webp', $options);
      }
+
+    /**
+     * The shared command-line-options are only passed to cwebp. They must not leak
+     * into gif2webp conversions, because gif2webp exits with an error on flags it
+     * does not know (ie cwebp's -sharpness). GIF-specific flags go in the separate
+     * gif2webp-command-line-options option instead.
+     *
+     * @covers ::createGif2WebpCommandLineOptions
+     */
+    public function testGif2WebpCommandLineOptionsAreNotSharedWithCwebp()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $options = [
+            'command-line-options' => '-sharpness 5',
+            'gif2webp-command-line-options' => '-min_size -f 30',
+        ];
+        $cwebp = new Cwebp($source, $source . '.webp', $options);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $commandLineOptions = $cwebpExposer->createGif2WebpCommandLineOptions();
+
+        // The gif-specific flags must be included (escaped like other extra options)
+        $this->assertMatchesRegularExpression2('#-min_size#', $commandLineOptions);
+        $this->assertMatchesRegularExpression2('#-f [\'"]30[\'"]#', $commandLineOptions);
+
+        // The shared cwebp flags must not leak into the gif2webp command
+        $this->assertDoesNotMatchRegularExpression2('#-sharpness#', $commandLineOptions);
+    }
+
+    private function webpHasChunk($webp, $chunkType)
+    {
+        if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {
+            return false;
+        }
+
+        $length = strlen($webp);
+        for ($offset = 12; $offset + 8 <= $length;) {
+            $chunkSize = unpack('V', substr($webp, $offset + 4, 4));
+            $chunkSize = $chunkSize[1];
+            if ($chunkSize > $length - $offset - 8) {
+                return false;
+            }
+            if (substr($webp, $offset, 4) == $chunkType) {
+                return true;
+            }
+            $offset += 8 + $chunkSize + ($chunkSize % 2);
+        }
+
+        return false;
+    }
+
+    private function suppliedGif2WebpOnlyOptions($skipThese = [])
+    {
+        return [
+            'try-cwebp' => false,
+            'try-supplied-binary-for-os' => true,
+            'try-common-system-paths' => false,
+            'try-discovering-cwebp' => false,
+            'skip-these-precompiled-binaries' => implode(',', $skipThese),
+        ];
+    }
+
+    /**
+     * @dataProvider gifEncodingProvider
+     */
+    public function testConvertAnimatedGifWithGif2Webp($encodingOptions)
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        $cwebp = new Cwebp($source, $destination);
+        $suppliedBinariesInfo = (new CwebpExposer($cwebp))->getSuppliedGif2WebpBinariesInfo();
+        if (!isset($suppliedBinariesInfo[PHP_OS])) {
+            $this->markTestSkipped('No supplied gif2webp binaries for ' . PHP_OS);
+        }
+
+        try {
+            Cwebp::convert($source, $destination, $this->suppliedGif2WebpOnlyOptions() + $encodingOptions);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+
+            // The animation must be preserved in the resulting WebP
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function gifEncodingProvider()
+    {
+        return [
+            'lossy' => [['encoding' => 'lossy']],
+            'lossless' => [['encoding' => 'lossless']],
+            'mixed' => [['encoding-mixed' => true]],
+        ];
+    }
+
+    public function testConvertStaticGifWithGif2Webp()
+    {
+        $source = self::getImagePath('test.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        $cwebp = new Cwebp($source, $destination);
+        $suppliedBinariesInfo = (new CwebpExposer($cwebp))->getSuppliedGif2WebpBinariesInfo();
+        if (!isset($suppliedBinariesInfo[PHP_OS])) {
+            $this->markTestSkipped('No supplied gif2webp binaries for ' . PHP_OS);
+        }
+
+        try {
+            Cwebp::convert($source, $destination, $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'lossy']);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testEncodingMixedBypassesEncodingAutoTwoPassForGif()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        $cwebp = new Cwebp($source, $destination);
+        $suppliedBinariesInfo = (new CwebpExposer($cwebp))->getSuppliedGif2WebpBinariesInfo();
+        if (!isset($suppliedBinariesInfo[PHP_OS])) {
+            $this->markTestSkipped('No supplied gif2webp binaries for ' . PHP_OS);
+        }
+
+        try {
+            // encoding=auto without encoding-mixed: two-pass selection must run
+            $loggerAuto = new BufferLogger();
+            Cwebp::convert(
+                $source,
+                $destination,
+                $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'auto'],
+                $loggerAuto
+            );
+            $this->assertTrue(
+                strpos($loggerAuto->getText("\n"), 'converting to both lossless and lossy') !== false,
+                'encoding=auto did not run the two-pass selection for GIF'
+            );
+            unlink($destination);
+
+            // encoding-mixed overrides encoding: a single mixed conversion must run instead
+            $loggerMixed = new BufferLogger();
+            Cwebp::convert(
+                $source,
+                $destination,
+                $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'auto', 'encoding-mixed' => true],
+                $loggerMixed
+            );
+            $logMixed = $loggerMixed->getText("\n");
+            $this->assertTrue(
+                strpos($logMixed, 'converting to both lossless and lossy') === false,
+                'encoding-mixed did not bypass the encoding=auto two-pass selection for GIF'
+            );
+            $this->assertTrue(strpos($logMixed, '-mixed') !== false);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    /**
+     * Verify that the bundled gif2webp binary for this OS and architecture can
+     * report its version and convert an animated GIF to an animated WebP.
+     */
+    public function testUsingSuppliedGif2WebpBinaryForOS()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $destination = self::getImagePath('animated-two-colors.gif.supplied-binary.webp');
+
+        $cwebp = new Cwebp($source, $destination);
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $suppliedBinariesInfo = $cwebpExposer->getSuppliedGif2WebpBinariesInfo();
+        if (!isset($suppliedBinariesInfo[PHP_OS])) {
+            $this->markTestSkipped('No supplied gif2webp binaries for ' . PHP_OS);
+        }
+
+        $architecture = self::getCurrentArchitecture();
+        $binariesForOS = $suppliedBinariesInfo[PHP_OS];
+        $tested = 0;
+
+        foreach ($binariesForOS as $binaryInfo) {
+            list($file, $hash, $version) = $binaryInfo;
+
+            if (self::getArchitectureFromFilename($file) !== $architecture) {
+                continue;
+            }
+
+            $binaryPath = realpath(__DIR__ . '/../../../src/Convert/Converters/Binaries/' . $file);
+            $this->assertTrue($binaryPath !== false, 'Supplied binary not found: ' . $file);
+
+            ExecWithFallback::exec(escapeshellarg($binaryPath) . ' -version 2>&1', $output, $returnCode);
+            $this->assertSame(0, $returnCode, 'Could not execute supplied binary: ' . $file);
+            $this->assertNotEmpty($output, 'Supplied binary produced no version output: ' . $file);
+            // gif2webp -version prints "WebP Encoder version: 1.6.0" on the first line
+            $this->assertTrue(
+                strpos(implode("\n", $output), $version) !== false,
+                'Unexpected version from ' . $file . ': ' . implode(' ', $output)
+            );
+
+            $skipThese = [];
+            foreach ($binariesForOS as $otherBinaryInfo) {
+                if ($otherBinaryInfo[0] !== $file) {
+                    $skipThese[] = $otherBinaryInfo[0];
+                }
+            }
+
+            Cwebp::convert($source, $destination, $this->suppliedGif2WebpOnlyOptions($skipThese));
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Conversion with ' . $file . ' did not preserve animation');
+            unlink($destination);
+            $tested++;
+        }
+
+        if ($tested === 0) {
+            $this->markTestSkipped(
+                'No supplied gif2webp binary for architecture ' . $architecture . ' on ' . PHP_OS
+            );
+        }
+    }
+
+    /**
+     * Bundled gif2webp builds must be free of known security vulnerabilities,
+     * like the bundled cwebp builds (see testSuppliedBinariesAreNotVulnerable).
+     */
+    public function testSuppliedGif2WebpBinariesAreNotVulnerable()
+    {
+        $source = self::getImagePath('animated-two-colors.gif');
+        $cwebp = new Cwebp($source, $source . '.webp');
+        $cwebpExposer = new CwebpExposer($cwebp);
+
+        $suppliedBinariesInfo = $cwebpExposer->getSuppliedGif2WebpBinariesInfo();
+        $this->assertNotEmpty($suppliedBinariesInfo);
+
+        foreach ($suppliedBinariesInfo as $os => $binaries) {
+            foreach ($binaries as $binaryInfo) {
+                list($file, $hash, $version) = $binaryInfo;
+
+                $this->assertTrue(
+                    version_compare($version, '1.3.2', '>='),
+                    'Bundled gif2webp "' . $file . '" for ' . $os . ' is version ' . $version .
+                    ', which has known security vulnerabilities. Use libwebp 1.3.2 or newer.'
+                );
+            }
+        }
+    }
 
     private static function getCurrentArchitecture()
     {

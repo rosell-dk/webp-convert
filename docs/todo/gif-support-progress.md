@@ -9,8 +9,8 @@
 - Implement GIF support in **webp-convert only** on this branch.
 - Port to `image-convert` later, once the feature is ready here (separate change, adapted to that repo's conventions).
 - Animated GIFs must not silently lose animation. Converters that cannot preserve animation should fail clearly (so `Stack` can fall back), unless a new `allow-animation-loss` option (default `false`) is set. *Implemented in Gd; other converters pending.*
-- Must-have: `gif2webp` path for the Cwebp converter (animated GIF → animated WebP). *Not implemented yet.*
-- Decision: **bundle `gif2webp` binaries like `cwebp`** (precompiled 1.6.0 per OS, same discovery/hash/exec-bit/`WEBPCONVERT_GIF2WEBP_PATH` override pattern), rather than system-only. *Implementation pending.*
+- Must-have: `gif2webp` path for the Cwebp converter (animated GIF → animated WebP). *Implemented (uncommitted).*
+- Decision: **bundle `gif2webp` binaries like `cwebp`** (precompiled 1.6.0 per OS, same discovery/hash/exec-bit/`WEBPCONVERT_GIF2WEBP_PATH` override pattern), rather than system-only. *Implemented (uncommitted)* — binaries verified against the official 1.6.0 archives (bundled `cwebp` hashes match the same archives).
 - Workflow: changes are shown for review and committed only after approval.
 
 ## Branch / base
@@ -69,7 +69,7 @@
   - GIF quality defaults to `85` like PNG.
   - `gif` sub-options merge for a GIF source; they do not merge for a JPEG source.
 
-### 4. Gd converter GIF support — *uncommitted, awaiting review*
+### 4. Gd converter GIF support — commit `6c0232e`
 
 - `src/Convert/Converters/Gd.php`:
   - `checkConvertability()`: new `image/gif` case — requires `imagecreatefromgif()`, then checks animation via `GifInfo` (`checkGifAnimationLossIsAllowed()`).
@@ -84,6 +84,27 @@
   - animated GIF with `allow-animation-loss=true` converts to a static WebP (no `ANIM` chunk) and logs the warning.
   - `checkConvertability()` fails when `imagecreatefromgif` is pretended missing.
 
+### 5. Cwebp converter: `gif2webp` for GIF sources — *uncommitted, awaiting review*
+
+- Extraction (behaviour-preserving for `cwebp`, verified by the existing CwebpTest suite):
+  - New `src/Convert/Helpers/LibwebpBinaryLocator.php`: the generic libwebp binary machinery moved out of `Cwebp` — discovery (plain command / PATH / common paths / supplied, with `try-*` toggles and constant+env override), supplied-binary resolution, hash check, executable-bit repair, version detection (now normalises `gif2webp`'s "WebP Encoder version: 1.6.0" output), timers/logging, and shell-escaping of extra command-line options. `Cwebp` shrinks from 998 to ~700 lines.
+  - Removed dead code along the way: the unused `composeMeaningfullErrorMessageNoVersionsWorking()` (+ its PHPStan ignore entry) and a stale commented-out block.
+- `src/Convert/Converters/Cwebp.php`:
+  - Branches by source mime: GIF → `gif2webp`, otherwise `cwebp`. Discovery toggles and `skip-these…` now govern/cover both binaries; new `WEBPCONVERT_GIF2WEBP_PATH` constant/env override (mirrors `WEBPCONVERT_CWEBP_PATH`). No binary found → clear `SystemRequirementsNotMetException` naming the binary, so Stack falls through.
+  - Bundled `gif2webp` 1.6.0 binaries alongside `cwebp` (same official precompiled archives): `gif2webp-160-windows-x64.exe`, `gif2webp-160-linux-x86-64`, `gif2webp-160-mac-x86-64`, `gif2webp-160-mac-arm64` (+~3.7 MB total; store `100755` like the existing binaries at commit time).
+  - `createGif2WebpCommandLineOptions()`: maps `-lossy` (lossless is gif2webp's default), `-mixed`, `-q`, `-m`, `-near_lossless`, `-sharp_yuv`, `-loop_compatibility`, filtered `-metadata` (drops `exif`, which gif2webp rejects); logs-and-ignores `preset`, `size-in-percentage`, `alpha-quality`, `auto-filter`, `low-memory`. Extra gif2webp flags (`-min_size`, `-kmin/-kmax`, `-f`, `-mt`) go in the new converter-unique `gif2webp-command-line-options` option — deliberately *not* the shared `command-line-options`, which stays cwebp-only, because gif2webp exits with an error on unknown cwebp flags (verified) and some same-named flags differ (ie `-q` in gif2webp lossless mode).
+  - `encoding=auto` works via the existing two-pass selection (lossy run gets `-lossy`, lossless run gets neither flag). The 1.6.0 binary also supports `-near_lossless`/`-sharp_yuv` (undocumented on the docs page; verified by spike).
+- New general options in `OptionsTrait` (GIF-oriented, like the cwebp-derived ones):
+  - `encoding-mixed` (bool, default `false`): per-frame heuristic lossy/lossless (`-mixed`); overrides `encoding` and bypasses the encoding=auto two-pass selection for GIFs (single run via a `runActualConvert()` override in Cwebp).
+  - `loop-compatibility` (bool, default `false`): `-loop_compatibility` for animated GIFs.
+  - Other converters ignore both, following the `allow-lossy-fallback` precedent.
+- Fixture: `tests/images/animated-two-colors.gif` (frames with different pixels — the earlier animated fixtures have identical frames, which gif2webp collapses to a static WebP).
+- Tests (verified red before, green after):
+  - Command-option mapping for lossy / lossless (+near-lossless) / mixed+loop-compatibility, incl. ignored-option logging and `exif` filtering.
+  - End-to-end with the bundled binary only: animated GIF preserves animation (`ANIM` chunk) for lossy, lossless and mixed; static GIF produces a static WebP; `encoding=auto` runs two-pass for GIF while `encoding-mixed` bypasses it.
+  - Supplied-`gif2webp` binary per OS/arch (version + animated conversion), vulnerability floor (≥1.3.2) mirror; existing hash test now covers both binary sets.
+- Docs: `docs/v2.0/converting/options.md` updated — new `allow-animation-loss`/`encoding-mixed`/`loop-compatibility` sections, `gif` source-option block, GIF quality defaults, `encoding`/`metadata` GIF notes, cwebp discovery options noted as applying to gif2webp too, and `gif2webp-command-line-options` documented as separate from the cwebp-only `command-line-options`.
+
 ## Verification so far
 
 | Check | Result |
@@ -95,22 +116,25 @@
 | `php vendor/bin/phpunit tests/Convert/Converters/AbstractConverterTest.php` | OK (11 tests, incl. new option-contract tests) |
 | `php vendor/bin/phpunit tests/Convert/Converters/GdTest.php` (local GD) | OK (26 tests, incl. 4 new GIF tests) |
 | `docker compose run --rm --build test php vendor/bin/phpunit tests/Convert/Converters/GdTest.php --filter "Gif\|AnimatedGif"` | OK (4 tests, Linux GD) |
+| `php vendor/bin/phpunit tests/Convert/Converters/CwebpTest.php` (local, Windows binaries) | OK (25 tests, 4 skipped) |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/CwebpTest.php` (Linux binaries) | OK (25 tests, 110 assertions) |
+| `phpstan analyse` on changed src files (Cwebp, LibwebpBinaryLocator, OptionsTrait) | `[OK] No errors` (full-suite run shows only pre-existing errors in unrelated files) |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
 
 - **Gd** supports GIF: static GIFs convert; animated GIFs fail unless `allow-animation-loss=true` (then first frame + warning).
-- Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it) — conversion via Stack will fail unless Gd is in the stack and animation loss is allowed/not applicable.
+- **Cwebp** supports GIF via `gif2webp`: static and animated GIFs convert (animation preserved, incl. `encoding=auto` and the new `encoding-mixed`).
+- Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. Cwebp converter: bundled/discovered `gif2webp` for GIF sources; clear failure when unavailable; map/ignore unsupported `cwebp` options.
-2. Imagick extension: animation-preserving path (coalesce/writeImages) if verified; otherwise gate with `allow-animation-loss`.
-3. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
-4. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
-5. Docs/metadata: `README.md`, `composer.json`, converting docs (incl. documenting `allow-animation-loss` in `docs/v2.0/converting/options.md`), `changelog.md` (`## Upcoming`).
-6. Port to `image-convert` (adapted, with its own tests).
+1. Imagick extension: animation-preserving path (coalesce/writeImages) if verified; otherwise gate with `allow-animation-loss`.
+2. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
+3. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
+4. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
+5. Port to `image-convert` (adapted, with its own tests).
 
 ## Open questions
 
@@ -118,6 +142,7 @@
 - Cloud converters (Ewww/Wpc): how to detect animation loss remotely?
 - `gif` in docs everywhere `jpeg`/`png` are mentioned? (option plumbing done; docs pending)
 - Separate "supports animated GIF" capability signal for converter metadata/UI?
+- Remaining gif2webp flags (`-min_size`, `-kmin`/`-kmax`, `-f` filter strength, `-mt`): currently only via `gif2webp-command-line-options`; promote to general/unique options if demand appears?
 
 ## Commit log (this branch)
 
@@ -128,4 +153,5 @@
 | `54d7ecc` | GIF support (issue #73) — analysis / implementation starting point |
 | `8183438` | Track GIF support progress |
 | `893fe3a` | Add allow-animation-loss option and gif option plumbing |
-| — (uncommitted) | Gd GIF support (static + animation-loss gate) |
+| `6c0232e` | Add GIF support to the Gd converter |
+| — (uncommitted) | Cwebp converter: gif2webp for GIF sources (bundled binaries, extraction, encoding-mixed/loop-compatibility options) |
