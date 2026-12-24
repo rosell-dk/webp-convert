@@ -84,7 +84,7 @@
   - animated GIF with `allow-animation-loss=true` converts to a static WebP (no `ANIM` chunk) and logs the warning.
   - `checkConvertability()` fails when `imagecreatefromgif` is pretended missing.
 
-### 5. Cwebp converter: `gif2webp` for GIF sources — *uncommitted, awaiting review*
+### 5. Cwebp converter: `gif2webp` for GIF sources — commits `44a9673` + `563249b`
 
 - Extraction (behaviour-preserving for `cwebp`, verified by the existing CwebpTest suite):
   - New `src/Convert/Helpers/LibwebpBinaryLocator.php`: the generic libwebp binary machinery moved out of `Cwebp` — discovery (plain command / PATH / common paths / supplied, with `try-*` toggles and constant+env override), supplied-binary resolution, hash check, executable-bit repair, version detection (now normalises `gif2webp`'s "WebP Encoder version: 1.6.0" output), timers/logging, and shell-escaping of extra command-line options. `Cwebp` shrinks from 998 to ~700 lines.
@@ -105,6 +105,19 @@
   - Supplied-`gif2webp` binary per OS/arch (version + animated conversion), vulnerability floor (≥1.3.2) mirror; existing hash test now covers both binary sets.
 - Docs: `docs/v2.0/converting/options.md` updated — new `allow-animation-loss`/`encoding-mixed`/`loop-compatibility` sections, `gif` source-option block, GIF quality defaults, `encoding`/`metadata` GIF notes, cwebp discovery options noted as applying to gif2webp too, and `gif2webp-command-line-options` documented as separate from the cwebp-only `command-line-options`.
 
+### 6. Imagick extension GIF support — *uncommitted, awaiting review*
+
+- Spike-verified on ImageMagick 7.1.1-43 (Docker): the previous `getImageBlob()` path silently wrote a static WebP for animated GIFs; `coalesceImages()` + `writeImages($destination, true)` writes a proper animated WebP (lossy and lossless); `getImagesBlob()` just concatenates per-frame files and is unusable.
+- `src/Convert/Converters/Imagick.php`:
+  - `checkConvertability()`: new `image/gif` case requiring GIF in `queryFormats()`.
+  - Extracted single-image option setting into `setWebpOptionsOnImage()` (format, preset, method/lossless/low-memory/alpha-quality, near-lossless and sharp-yuv version gates, metadata strip+ICC restore, quality/auto-limit) so it can be applied per frame.
+  - Multi-frame sources (`getNumberImages() > 1`): coalesce frames, apply options to every frame, `writeImages()` to destination.
+  - Post-check with `webpFileIsAnimated()` (first-chunks `ANIM` scan): if this ImageMagick build still wrote a static WebP, fail this converter (`ConversionFailedException`, destination unlinked) so Stack falls back — unless `allow-animation-loss=true`, in which case a warning is logged and the static result kept. This guards against older builds without animated WebP writing.
+  - `encoding-mixed`/`loop-compatibility` are not supported by Imagick's WebP coder and remain cwebp-only (ignored here).
+- Tests added to `tests/Convert/Converters/ImagickTest.php` (skip when Imagick/GIF/WebP unavailable; verified red in Docker before, green after):
+  - static GIF converts to a static WebP.
+  - animated GIF preserves animation (`ANIM` chunk) for lossy, lossless and auto (two-pass) encodings.
+
 ## Verification so far
 
 | Check | Result |
@@ -119,22 +132,24 @@
 | `php vendor/bin/phpunit tests/Convert/Converters/CwebpTest.php` (local, Windows binaries) | OK (25 tests, 4 skipped) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/CwebpTest.php` (Linux binaries) | OK (25 tests, 110 assertions) |
 | `phpstan analyse` on changed src files (Cwebp, LibwebpBinaryLocator, OptionsTrait) | `[OK] No errors` (full-suite run shows only pre-existing errors in unrelated files) |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/ImagickTest.php` | OK (7 tests, incl. 4 new GIF tests; local PHP has no Imagick extension) |
+| `phpstan analyse src/Convert/Converters/Imagick.php --level=4` | `[OK] No errors` |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
 
 - **Gd** supports GIF: static GIFs convert; animated GIFs fail unless `allow-animation-loss=true` (then first frame + warning).
 - **Cwebp** supports GIF via `gif2webp`: static and animated GIFs convert (animation preserved, incl. `encoding=auto` and the new `encoding-mixed`).
+- **Imagick** supports GIF: static GIFs convert; animated GIFs convert with animation preserved (coalesce + writeImages, verified on IM 7.1.1-43), failing clearly instead if a build writes a static result (unless `allow-animation-loss=true`).
 - Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. Imagick extension: animation-preserving path (coalesce/writeImages) if verified; otherwise gate with `allow-animation-loss`.
-2. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
-3. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
-4. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
-5. Port to `image-convert` (adapted, with its own tests).
+1. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
+2. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
+3. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
+4. Port to `image-convert` (adapted, with its own tests).
 
 ## Open questions
 
@@ -154,4 +169,6 @@
 | `8183438` | Track GIF support progress |
 | `893fe3a` | Add allow-animation-loss option and gif option plumbing |
 | `6c0232e` | Add GIF support to the Gd converter |
-| — (uncommitted) | Cwebp converter: gif2webp for GIF sources (bundled binaries, extraction, encoding-mixed/loop-compatibility options) |
+| `44a9673` | Add bundled gif2webp 1.6.0 binaries |
+| `563249b` | Add gif2webp support to the Cwebp converter |
+| — (uncommitted) | Imagick extension GIF support (animation-preserving coalesce/writeImages) |

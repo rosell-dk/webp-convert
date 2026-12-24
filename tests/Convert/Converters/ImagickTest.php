@@ -41,6 +41,97 @@ class ImagickTest extends TestCase
         $this->assertEquals(count($im->queryFormats('*')), count($im->queryFormats()));
     }
 
+    private function skipIfImagickGifWebpUnavailable()
+    {
+        if (!extension_loaded('imagick') || !class_exists('\\Imagick')) {
+            $this->markTestSkipped('The imagick extension is not available.');
+        }
+        $im = new \Imagick();
+        if (!in_array('WEBP', $im->queryFormats('WEBP')) || !in_array('GIF', $im->queryFormats('GIF'))) {
+            $this->markTestSkipped('Imagick was compiled without WebP or GIF support.');
+        }
+    }
+
+    private function webpHasChunk($webp, $chunkType)
+    {
+        if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {
+            return false;
+        }
+
+        $length = strlen($webp);
+        for ($offset = 12; $offset + 8 <= $length;) {
+            $chunkSize = unpack('V', substr($webp, $offset + 4, 4));
+            $chunkSize = $chunkSize[1];
+            if ($chunkSize > $length - $offset - 8) {
+                return false;
+            }
+            if (substr($webp, $offset, 4) == $chunkType) {
+                return true;
+            }
+            $offset += 8 + $chunkSize + ($chunkSize % 2);
+        }
+
+        return false;
+    }
+
+    public function testConvertStaticGif()
+    {
+        $this->skipIfImagickGifWebpUnavailable();
+
+        $source = self::$imageDir . 'test.gif';
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Imagick::convert($source, $destination, ['encoding' => 'lossy']);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    /**
+     * @dataProvider animatedGifEncodingProvider
+     */
+    public function testConvertAnimatedGifPreservesAnimation($encodingOptions)
+    {
+        $this->skipIfImagickGifWebpUnavailable();
+
+        $source = self::$imageDir . 'animated-two-colors.gif';
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Imagick::convert($source, $destination, $encodingOptions);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+
+            // The animation must be preserved in the resulting WebP
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function animatedGifEncodingProvider()
+    {
+        return [
+            'lossy' => [['encoding' => 'lossy']],
+            'lossless' => [['encoding' => 'lossless']],
+            'auto' => [['encoding' => 'auto']],
+        ];
+    }
+
     /**
      * @coversNothing
      */
