@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y \
     libwebp-dev \
     libvips-dev \
     libmagickwand-dev \
+    imagemagick \
  && rm -rf /var/lib/apt/lists/*
 
 # PHP extensions (matcher din CI så tæt som muligt)

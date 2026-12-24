@@ -10,6 +10,8 @@ use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Helpers\GifInfo;
+use WebPConvert\Helpers\WebpInfo;
 use WebPConvert\Options\OptionFactory;
 
 //use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\TargetNotFoundException;
@@ -233,6 +235,14 @@ class ImageMagick extends AbstractConverter
         $commandArguments[] = '-define webp:method=' . $options['method'];
 
         $commandArguments[] = escapeshellarg($this->source);
+
+        if ($this->isAnimatedGifSource()) {
+            // Composite the GIF frames before writing, so that sub-rectangle
+            // frames and disposal methods result in correct full frames
+            // in the animated WebP
+            $commandArguments[] = '-coalesce';
+        }
+
         $commandArguments[] = escapeshellarg('webp:' . $this->destination);
 
         return implode(' ', $commandArguments);
@@ -270,6 +280,51 @@ class ImageMagick extends AbstractConverter
         }
         if ($returnCode != 0) {
             throw new SystemRequirementsNotMetException('The exec call failed');
+        }
+
+        if (($returnCode == 0) && file_exists($this->destination) && $this->isAnimatedGifSource() &&
+            !WebpInfo::isAnimated($this->destination)) {
+            // Some ImageMagick builds cannot write animated WebP and produce a
+            // static result instead. Never lose animation silently - fail this
+            // converter so the Stack can fall back
+            if (empty($this->options['allow-animation-loss'])) {
+                @unlink($this->destination);
+                throw new ConversionFailedException(
+                    'ImageMagick did not preserve animation when converting this image to WebP ' .
+                    '(the resulting WebP is static). ' .
+                    'If you would prefer converting only the first frame, ' .
+                    'set the allow-animation-loss option to true, or use another converter'
+                );
+            }
+            $this->logLn(
+                'Warning: ImageMagick did not preserve animation when converting this image to WebP. ' .
+                'The resulting WebP is static (first frame only). ' .
+                'Continuing because allow-animation-loss is true'
+            );
+        }
+    }
+
+    /**
+     * Check if the source is an animated GIF (more than one frame).
+     *
+     * A GIF that cannot be inspected is treated as not animated here - the
+     * conversion attempt itself will fail for such a file.
+     *
+     * @return boolean
+     */
+    private function isAnimatedGifSource()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/gif') {
+            return false;
+        }
+        try {
+            return GifInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The GIF source could not be inspected for animation: ' . $e->getMessage(),
+                'italic'
+            );
+            return false;
         }
     }
 }

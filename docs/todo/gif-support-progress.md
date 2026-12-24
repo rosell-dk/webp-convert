@@ -105,7 +105,7 @@
   - Supplied-`gif2webp` binary per OS/arch (version + animated conversion), vulnerability floor (≥1.3.2) mirror; existing hash test now covers both binary sets.
 - Docs: `docs/v2.0/converting/options.md` updated — new `allow-animation-loss`/`encoding-mixed`/`loop-compatibility` sections, `gif` source-option block, GIF quality defaults, `encoding`/`metadata` GIF notes, cwebp discovery options noted as applying to gif2webp too, and `gif2webp-command-line-options` documented as separate from the cwebp-only `command-line-options`.
 
-### 6. Imagick extension GIF support — *uncommitted, awaiting review*
+### 6. Imagick extension GIF support — commit `4a354e2`
 
 - Spike-verified on ImageMagick 7.1.1-43 (Docker): the previous `getImageBlob()` path silently wrote a static WebP for animated GIFs; `coalesceImages()` + `writeImages($destination, true)` writes a proper animated WebP (lossy and lossless); `getImagesBlob()` just concatenates per-frame files and is unusable.
 - `src/Convert/Converters/Imagick.php`:
@@ -117,6 +117,18 @@
 - Tests added to `tests/Convert/Converters/ImagickTest.php` (skip when Imagick/GIF/WebP unavailable; verified red in Docker before, green after):
   - static GIF converts to a static WebP.
   - animated GIF preserves animation (`ANIM` chunk) for lossy, lossless and auto (two-pass) encodings.
+
+### 7. ImageMagick CLI converter GIF support — *uncommitted, awaiting review*
+
+- Spike-verified on ImageMagick 7.1.1-43 CLI (Docker; `imagemagick` package added to the Dockerfile so the CLI converter tests actually run there now — previously they silently no-opped): plain `convert animated.gif webp:out.webp` already writes an animated WebP for full-canvas frames, with and without `-coalesce`; `-define webp:lossless=true` works for animated output too.
+- Shared helper extracted first: `src/Helpers/WebpInfo::isAnimated()` (first-chunks `ANIM` scan, moved out of the Imagick extension converter, which now uses it too) + `tests/Helpers/WebpInfoTest.php` + animated fixture `tests/images/pre-converted/animated-two-colors.webp`.
+- `src/Convert/Converters/ImageMagick.php`:
+  - Animated GIF sources get `-coalesce` between input and output (composites sub-rectangle/disposal frames into correct full frames; plain write only happened to work for full-canvas frames). Detection via `GifInfo::isAnimated()`; uninspectable GIFs are treated as not animated (the convert attempt then fails naturally).
+  - Post-check after a successful exec: if the output is not animated (`WebpInfo`), fail this converter with the `allow-animation-loss` hint (destination unlinked), or log a warning and keep the static result when animation loss is allowed — guards builds that cannot write animated WebP.
+  - Static GIFs use the existing command unchanged.
+- Tests added to `tests/Convert/Converters/ImageMagickTest.php` (skip when the converter is not operational; verified red in Docker before — missing `-coalesce` — green after):
+  - static GIF converts to a static WebP and the command has no `-coalesce`.
+  - animated GIF preserves animation (`ANIM` chunk) for lossy/lossless/auto, and the command contains `-coalesce`.
 
 ## Verification so far
 
@@ -134,6 +146,8 @@
 | `phpstan analyse` on changed src files (Cwebp, LibwebpBinaryLocator, OptionsTrait) | `[OK] No errors` (full-suite run shows only pre-existing errors in unrelated files) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/ImagickTest.php` | OK (7 tests, incl. 4 new GIF tests; local PHP has no Imagick extension) |
 | `phpstan analyse src/Convert/Converters/Imagick.php --level=4` | `[OK] No errors` |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/ImageMagickTest.php` | OK (6 tests, incl. 4 new GIF tests; IM CLI now in the test image) |
+| `php vendor/bin/phpunit tests/Helpers` | OK (58 tests, incl. new WebpInfoTest) |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
@@ -141,12 +155,13 @@
 - **Gd** supports GIF: static GIFs convert; animated GIFs fail unless `allow-animation-loss=true` (then first frame + warning).
 - **Cwebp** supports GIF via `gif2webp`: static and animated GIFs convert (animation preserved, incl. `encoding=auto` and the new `encoding-mixed`).
 - **Imagick** supports GIF: static GIFs convert; animated GIFs convert with animation preserved (coalesce + writeImages, verified on IM 7.1.1-43), failing clearly instead if a build writes a static result (unless `allow-animation-loss=true`).
+- **ImageMagick (CLI)** supports GIF: static GIFs convert; animated GIFs are `-coalesce`d and preserved (verified on IM 7.1.1-43 CLI), with the same static-output post-check gate.
 - Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. CLI converters (ImageMagick, GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
+1. Remaining CLI converters (GraphicsMagick, ImagickBinary, GmagickBinary, FFMpeg): verify animated WebP output; gate otherwise.
 2. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
 3. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
 4. Port to `image-convert` (adapted, with its own tests).
@@ -171,4 +186,5 @@
 | `6c0232e` | Add GIF support to the Gd converter |
 | `44a9673` | Add bundled gif2webp 1.6.0 binaries |
 | `563249b` | Add gif2webp support to the Cwebp converter |
-| — (uncommitted) | Imagick extension GIF support (animation-preserving coalesce/writeImages) |
+| `4a354e2` | Add GIF support to the Imagick converter |
+| — (uncommitted) | ImageMagick CLI GIF support (-coalesce + animated post-check; WebpInfo helper; imagemagick CLI in Docker test image) |

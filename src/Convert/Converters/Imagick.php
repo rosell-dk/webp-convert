@@ -7,6 +7,7 @@ use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\FileSystemProblems\CreateDestinationFileException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
+use WebPConvert\Helpers\WebpInfo;
 
 //use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\TargetNotFoundException;
 
@@ -233,7 +234,7 @@ class Imagick extends AbstractConverter
                 throw new CreateDestinationFileException('Failed writing file');
             }
 
-            if (!$this->webpFileIsAnimated($this->destination)) {
+            if (!WebpInfo::isAnimated($this->destination)) {
                 // Older ImageMagick builds may not write animated WebP. Never lose
                 // animation silently - fail this converter so the Stack can fall back
                 if (empty($options['allow-animation-loss'])) {
@@ -281,51 +282,5 @@ class Imagick extends AbstractConverter
 
         // Btw: check out processWebp() method here:
         // https://github.com/Intervention/image/blob/master/src/Intervention/Image/Imagick/Encoder.php
-    }
-
-    /**
-     * Check if a WebP file is animated, by looking for the ANIM chunk.
-     *
-     * Only the first chunks are inspected (an animated WebP starts with VP8X
-     * followed by ANIM, a static one with VP8 or VP8L), so this is cheap
-     * even for large files.
-     *
-     * @param  string  $filePath  Path to the WebP file
-     * @return boolean  True if the file is an animated WebP
-     */
-    private function webpFileIsAnimated($filePath)
-    {
-        $handle = @fopen($filePath, 'rb');
-        if ($handle === false) {
-            return false;
-        }
-
-        try {
-            $riffHeader = fread($handle, 12);
-            if (($riffHeader === false) || (strlen($riffHeader) < 12) ||
-                (substr($riffHeader, 0, 4) !== 'RIFF') || (substr($riffHeader, 8, 4) !== 'WEBP')) {
-                return false;
-            }
-
-            // Walk the first chunks: ANIM means animated, VP8/VP8L means static
-            for ($i = 0; $i < 10; $i++) {
-                $chunkHeader = fread($handle, 8);
-                if (($chunkHeader === false) || (strlen($chunkHeader) < 8)) {
-                    return false;
-                }
-                $chunkType = substr($chunkHeader, 0, 4);
-                if ($chunkType === 'ANIM') {
-                    return true;
-                }
-                if (($chunkType === 'VP8 ') || ($chunkType === 'VP8L')) {
-                    return false;
-                }
-                $chunkSize = unpack('V', substr($chunkHeader, 4, 4));
-                fseek($handle, $chunkSize[1] + ($chunkSize[1] % 2), SEEK_CUR);
-            }
-            return false;
-        } finally {
-            fclose($handle);
-        }
     }
 }
