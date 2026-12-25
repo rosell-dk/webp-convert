@@ -334,7 +334,9 @@ class ImageMagick extends AbstractConverter
         if ($versionNumber === 'unknown') {
             return 'Preserving animation requires ImageMagick >= 7.0.8-68 (or >= 6.9.10-85) ' .
                 'built with the libwebp and libwebpmux delegate libraries (without libwebpmux, ' .
-                'only single-frame WebP is supported; check with "magick -list format | grep -i webp")';
+                'only single-frame WebP is supported; check with "magick -list format | grep -i webp"). ' .
+                'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+                'WebP even when animated support is present';
         }
 
         $versionSupportsAnimatedWebP = version_compare($versionNumber, '7.0.8-68', '>=')
@@ -349,24 +351,8 @@ class ImageMagick extends AbstractConverter
         return 'This ImageMagick build (' . $versionNumber . ') apparently lacks animated WebP support, ' .
             'which requires the libwebpmux delegate library (>= 0.5.0) alongside libwebp at build time ' .
             '(without libwebpmux, only single-frame WebP is supported; ' .
-            'check with "magick -list format | grep -i webp")';
-    }
-
-    /**
-     * Remove the per-frame files that old ImageMagick versions write instead
-     * of an animated WebP (eg "image-0.webp", "image-1.webp" next to the
-     * destination file - see doActualConvert())
-     */
-    private function unlinkSceneFiles()
-    {
-        $scenePattern = preg_replace('/\.webp$/i', '-*.webp', $this->destination);
-        $sceneFiles = glob($scenePattern);
-        if (is_array($sceneFiles)) {
-            foreach ($sceneFiles as $sceneFile) {
-                if (preg_match('/-\d+\.webp$/i', $sceneFile)) {
-                    @unlink($sceneFile);
-                }
-            }
-        }
+            'check with "magick -list format | grep -i webp"). ' .
+            'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+            'WebP even when animated support is present';
     }
 }

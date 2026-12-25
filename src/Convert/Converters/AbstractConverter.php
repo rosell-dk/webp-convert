@@ -425,4 +425,23 @@ abstract class AbstractConverter
             return false;
         }
     }
+
+    /**
+     * Remove the per-frame files that old ImageMagick versions write instead
+     * of an animated WebP (eg "image-0.webp", "image-1.webp" next to the
+     * destination file). Used by converters based on ImageMagick when the
+     * destination file was not created for an animated GIF source.
+     */
+    protected function unlinkSceneFiles()
+    {
+        $scenePattern = preg_replace('/\.webp$/i', '-*.webp', $this->destination);
+        $sceneFiles = glob($scenePattern);
+        if (is_array($sceneFiles)) {
+            foreach ($sceneFiles as $sceneFile) {
+                if (preg_match('/-\d+\.webp$/i', $sceneFile)) {
+                    @unlink($sceneFile);
+                }
+            }
+        }
+    }
 }

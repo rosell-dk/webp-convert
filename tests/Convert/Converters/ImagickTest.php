@@ -74,6 +74,17 @@ class ImagickTest extends TestCase
         return false;
     }
 
+    private function webpAnimLoopCount($webp)
+    {
+        $pos = strpos($webp, 'ANIM');
+        if ($pos === false) {
+            return null;
+        }
+        // ANIM chunk data: background color (4 bytes), then loop count (uint16 LE)
+        $loop = unpack('v', substr($webp, $pos + 12, 2));
+        return $loop[1];
+    }
+
     public function testConvertStaticGif()
     {
         $this->skipIfImagickGifWebpUnavailable();
@@ -116,6 +127,9 @@ class ImagickTest extends TestCase
 
             // The animation must be preserved in the resulting WebP
             $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+
+            // The GIF loop count (0 = infinite) must be preserved
+            $this->assertSame(0, $this->webpAnimLoopCount($webp));
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);

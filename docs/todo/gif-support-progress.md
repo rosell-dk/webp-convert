@@ -118,6 +118,8 @@
   - static GIF converts to a static WebP.
   - animated GIF preserves animation (`ANIM` chunk) for lossy, lossless and auto (two-pass) encodings.
 
+- Follow-up research for the animation-loss help text: same library prerequisites as the CLI (see step 7 follow-up) — ImageMagick >= 7.0.8-68 / 6.9.10-85 plus libwebpmux (>= 0.5.0); older libraries write one file per frame and never create the destination (extension included, per php-imagine #896). Reliable static detection of libwebpmux through the extension is not available (`Imagick::getConfigureOptions()` DELEGATES does not distinguish it and LIBS is not recorded by all builds — verified on Debian IM 7.1.1-43 / PECL imagick 3.8.1; `getFeatures()` carries no webp info either), so messages are version-dependent like the CLI's, with the post-check as authority; a LIBS-based hard gate (cf. php-imagine #898) was deliberately not adopted. Loop counts/delays are preserved by the library itself (verified: finite GIF loop -> correct WebP total plays, durations preserved). The post-check now also handles the missing-destination case (scene files cleaned up via the now-shared `AbstractConverter::unlinkSceneFiles()`, also used by the CLI converter). The identical-frames caveat was likewise added to the CLI and FFMpeg post-check messages (all three share libwebp's anim encoder collapsing identical frames).
+
 ### 7. ImageMagick CLI converter GIF support — commit `839e5cf`
 
 - Spike-verified on ImageMagick 7.1.1-43 CLI (Docker; `imagemagick` package added to the Dockerfile so the CLI converter tests actually run there now — previously they silently no-opped): plain `convert animated.gif webp:out.webp` already writes an animated WebP for full-canvas frames, with and without `-coalesce`; `-define webp:lossless=true` works for animated output too.
@@ -221,4 +223,5 @@
 | `839e5cf` | Add GIF support to the ImageMagick converter |
 | `5148ef9` | Add GIF support to the GraphicsMagick converter |
 | `71b299e` | Add GIF support to the FFMpeg converter |
-| — (uncommitted) | ImageMagick animated-prerequisite help text (version-dependent message; old-version scene-file handling; loop-count test assertion) |
+| `41931ef` | Name ImageMagick animated WebP prerequisites in failure messages |
+| — (uncommitted) | Imagick extension animated-prerequisite help text (version-dependent message; scene-file handling via shared AbstractConverter helper; loop-count test; identical-frames caveat also added to CLI/FFMpeg messages) |

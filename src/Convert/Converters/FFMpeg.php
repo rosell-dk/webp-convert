@@ -237,6 +237,8 @@ class FFMpeg extends AbstractConverter
                     'Preserving animation requires an ffmpeg build with the libwebp_anim encoder ' .
                     '(ffmpeg 2.7 or later, built with --enable-libwebp against libwebp with ' .
                     'libwebpmux support; check with "ffmpeg -encoders | grep libwebp_anim"). ' .
+                    'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+                    'WebP even when animated support is present. ' .
                     'If you would prefer converting only the first frame, ' .
                     'set the allow-animation-loss option to true, or use another converter'
                 );
@@ -246,6 +248,8 @@ class FFMpeg extends AbstractConverter
                 'The resulting WebP is static (first frame only). ' .
                 'This ffmpeg build may lack the libwebp_anim encoder, which is required to ' .
                 'preserve animation (check with "ffmpeg -encoders | grep libwebp_anim"). ' .
+                'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+                'WebP even when animated support is present. ' .
                 'Continuing because allow-animation-loss is true'
             );
         }

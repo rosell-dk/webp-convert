@@ -234,23 +234,39 @@ class Imagick extends AbstractConverter
                 throw new CreateDestinationFileException('Failed writing file');
             }
 
-            if (!WebpInfo::isAnimated($this->destination)) {
-                // Older ImageMagick builds may not write animated WebP. Never lose
-                // animation silently - fail this converter so the Stack can fall back
-                if (empty($options['allow-animation-loss'])) {
-                    @unlink($this->destination);
+            if (!file_exists($this->destination) || !WebpInfo::isAnimated($this->destination)) {
+                // Some ImageMagick builds cannot write animated WebP and produce a
+                // static result instead - or, in old versions (< 7.0.8-68 /
+                // < 6.9.10-85), no destination file at all, writing one file per
+                // frame. Never lose animation silently - fail this converter so
+                // the Stack can fall back
+                $destinationExists = file_exists($this->destination);
+                $prerequisite = $this->getAnimatedWebPSupportRequirement($versionNumber);
+
+                if ($destinationExists && !empty($options['allow-animation-loss'])) {
+                    $this->logLn(
+                        'Warning: Imagick did not preserve animation when converting this image to WebP. ' .
+                        'The resulting WebP is static. ' .
+                        $prerequisite . '. ' .
+                        'Continuing because allow-animation-loss is true'
+                    );
+                } else {
+                    if ($destinationExists) {
+                        @unlink($this->destination);
+                        $reason = 'the resulting WebP is static';
+                        $hint = 'If you would prefer converting only the first frame, ' .
+                            'set the allow-animation-loss option to true, or use another converter';
+                    } else {
+                        $this->unlinkSceneFiles();
+                        $reason = 'no destination file was created (older ImageMagick versions write ' .
+                            'one file per frame instead of an animated WebP)';
+                        $hint = 'Use another converter, or upgrade ImageMagick';
+                    }
                     throw new ConversionFailedException(
-                        'Imagick did not preserve animation when converting this image to WebP ' .
-                        '(the resulting WebP is static). ' .
-                        'If you would prefer converting only the first frame, ' .
-                        'set the allow-animation-loss option to true, or use another converter'
+                        'Imagick did not preserve animation when converting this image to WebP (' .
+                        $reason . '). ' . $prerequisite . '. ' . $hint
                     );
                 }
-                $this->logLn(
-                    'Warning: Imagick did not preserve animation when converting this image to WebP. ' .
-                    'The resulting WebP is static (first frame only). ' .
-                    'Continuing because allow-animation-loss is true'
-                );
             }
             return;
         }
@@ -282,5 +298,46 @@ class Imagick extends AbstractConverter
 
         // Btw: check out processWebp() method here:
         // https://github.com/Intervention/image/blob/master/src/Intervention/Image/Imagick/Encoder.php
+    }
+
+    /**
+     * Describe the animated WebP prerequisite that this Imagick version or
+     * build apparently misses (used in the animation-loss messages).
+     * Depending on the detected library version, the likely cause is either
+     * an old ImageMagick library (animated WebP writing arrived in
+     * 7.0.8-68 / 6.9.10-85), or a new-enough build compiled without
+     * libwebpmux (which only supports single-frame WebP). With an unknown
+     * version, both are mentioned. Reliable static detection of libwebpmux
+     * through the extension is not available (the DELEGATES configure
+     * option does not distinguish it, and LIBS is not recorded by all
+     * builds), so the post-check in doActualConvert() remains the authority.
+     *
+     * @param  string  $versionNumber  Extracted version number, or 'unknown'
+     * @return string
+     */
+    private function getAnimatedWebPSupportRequirement($versionNumber)
+    {
+        if ($versionNumber === 'unknown') {
+            return 'Preserving animation requires Imagick >= 7.0.8-68 (or >= 6.9.10-85) ' .
+                'built against libwebp with libwebpmux support (without libwebpmux, ' .
+                'only single-frame WebP is supported). ' .
+                'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+                'WebP even when animated support is present';
+        }
+
+        $versionSupportsAnimatedWebP = version_compare($versionNumber, '7.0.8-68', '>=')
+            || (version_compare($versionNumber, '6.9.10-85', '>=') &&
+                version_compare($versionNumber, '7.0.0', '<'));
+
+        if (!$versionSupportsAnimatedWebP) {
+            return 'This Imagick version (' . $versionNumber . ') cannot write animated WebP - ' .
+                'support was added in ImageMagick 7.0.8-68 (or 6.9.10-85+)';
+        }
+
+        return 'This Imagick build (' . $versionNumber . ') apparently lacks animated WebP support, ' .
+            'which requires the libwebpmux delegate library (>= 0.5.0) alongside libwebp at build time ' .
+            '(without libwebpmux, only single-frame WebP is supported). ' .
+            'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+            'WebP even when animated support is present';
     }
 }
