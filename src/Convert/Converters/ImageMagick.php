@@ -10,7 +10,6 @@ use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
-use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Helpers\WebpInfo;
 use WebPConvert\Options\OptionFactory;
 
@@ -301,30 +300,6 @@ class ImageMagick extends AbstractConverter
                 'The resulting WebP is static (first frame only). ' .
                 'Continuing because allow-animation-loss is true'
             );
-        }
-    }
-
-    /**
-     * Check if the source is an animated GIF (more than one frame).
-     *
-     * A GIF that cannot be inspected is treated as not animated here - the
-     * conversion attempt itself will fail for such a file.
-     *
-     * @return boolean
-     */
-    private function isAnimatedGifSource()
-    {
-        if ($this->getMimeTypeOfSource() != 'image/gif') {
-            return false;
-        }
-        try {
-            return GifInfo::isAnimated($this->source);
-        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
-            $this->logLn(
-                'Note: The GIF source could not be inspected for animation: ' . $e->getMessage(),
-                'italic'
-            );
-            return false;
         }
     }
 }

@@ -82,4 +82,32 @@ class GifInfoTest extends TestCase
             @unlink($file);
         }
     }
+
+    public function testGetLoopCountReturnsZeroForInfiniteLoop()
+    {
+        $this->assertSame(0, GifInfo::getLoopCount(self::imageDir() . '/animated.gif'));
+        $this->assertSame(0, GifInfo::getLoopCount(self::imageDir() . '/animated-two-colors.gif'));
+    }
+
+    public function testGetLoopCountReturnsNullWhenNoNetscapeExtension()
+    {
+        $this->assertNull(GifInfo::getLoopCount(self::imageDir() . '/animated-without-netscape-extension.gif'));
+        $this->assertNull(GifInfo::getLoopCount(self::imageDir() . '/test.gif'));
+    }
+
+    public function testGetLoopCountReadsLoopExtensionOnStaticGif()
+    {
+        $this->assertSame(0, GifInfo::getLoopCount(self::imageDir() . '/static-with-netscape-extension.gif'));
+    }
+
+    public function testGetLoopCountReturnsNullForNonGif()
+    {
+        $this->assertNull(GifInfo::getLoopCount(self::imageDir() . '/test.jpg'));
+    }
+
+    public function testGetLoopCountMissingFileThrows()
+    {
+        $this->expectException(TargetNotFoundException::class);
+        GifInfo::getLoopCount(self::imageDir() . '/i-dont-exist.gif');
+    }
 }

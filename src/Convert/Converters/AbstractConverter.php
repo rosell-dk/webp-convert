@@ -5,6 +5,7 @@
 
 namespace WebPConvert\Convert\Converters;
 
+use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Helpers\InputValidator;
 use WebPConvert\Helpers\MimeType;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
@@ -399,5 +400,29 @@ abstract class AbstractConverter
     public function getMimeTypeOfSource()
     {
         return MimeType::getMimeTypeDetectionResult($this->source);
+    }
+
+    /**
+     * Check if the source is an animated GIF (more than one frame).
+     *
+     * A GIF that cannot be inspected is treated as not animated here - the
+     * conversion attempt itself will fail for such a file.
+     *
+     * @return boolean
+     */
+    protected function isAnimatedGifSource()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/gif') {
+            return false;
+        }
+        try {
+            return GifInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The GIF source could not be inspected for animation: ' . $e->getMessage(),
+                'italic'
+            );
+            return false;
+        }
     }
 }

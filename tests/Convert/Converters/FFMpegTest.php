@@ -10,6 +10,7 @@ namespace WebPConvert\Tests\Convert\Converters;
 
 use WebPConvert\Convert\Converters\FFMpeg;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperationalException;
+use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Loggers\BufferLogger;
 
 use PHPUnit\Framework\TestCase;
@@ -57,6 +58,126 @@ class FFMpegTest extends TestCase
             return true;
         }
         return true;
+    }
+
+    private function skipIfFFMpegUnavailable()
+    {
+        $converter = new FFMpeg(self::getImagePath('test.gif'), self::getImagePath('test.gif.webp'));
+        try {
+            $converter->checkOperationality();
+        } catch (\Exception $e) {
+            $this->markTestSkipped('FFMpeg converter is not operational: ' . $e->getMessage());
+        }
+    }
+
+    private function webpHasChunk($webp, $chunkType)
+    {
+        if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {
+            return false;
+        }
+
+        $length = strlen($webp);
+        for ($offset = 12; $offset + 8 <= $length;) {
+            $chunkSize = unpack('V', substr($webp, $offset + 4, 4));
+            $chunkSize = $chunkSize[1];
+            if ($chunkSize > $length - $offset - 8) {
+                return false;
+            }
+            if (substr($webp, $offset, 4) == $chunkType) {
+                return true;
+            }
+            $offset += 8 + $chunkSize + ($chunkSize % 2);
+        }
+
+        return false;
+    }
+
+    private function webpAnimLoopCount($webp)
+    {
+        $pos = strpos($webp, 'ANIM');
+        if ($pos === false) {
+            return null;
+        }
+        // ANIM chunk data: background color (4 bytes), then loop count (uint16 LE)
+        $loop = unpack('v', substr($webp, $pos + 12, 2));
+        return $loop[1];
+    }
+
+    private function executingCommand($bufferLogger)
+    {
+        foreach (explode("\n", $bufferLogger->getText("\n")) as $line) {
+            if (strpos($line, 'Executing command:') === 0) {
+                return $line;
+            }
+        }
+        return '';
+    }
+
+    public function testConvertStaticGif()
+    {
+        $this->skipIfFFMpegUnavailable();
+
+        $source = self::getImagePath('test.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            FFMpeg::convert($source, $destination, ['encoding' => 'lossy'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+            $this->assertFalse(strpos($this->executingCommand($bufferLogger), 'libwebp_anim'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    /**
+     * @dataProvider animatedGifEncodingProvider
+     */
+    public function testConvertAnimatedGifPreservesAnimation($encodingOptions)
+    {
+        $this->skipIfFFMpegUnavailable();
+
+        $source = self::getImagePath('animated-two-colors.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            FFMpeg::convert($source, $destination, $encodingOptions, $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+
+            // The animation must be preserved in the resulting WebP
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+
+            // The GIF loop count (0 = infinite) must be preserved
+            $this->assertSame(0, $this->webpAnimLoopCount($webp));
+
+            // The anim encoder must be requested explicitly for animated GIFs
+            $this->assertTrue(strpos($this->executingCommand($bufferLogger), '-c:v libwebp_anim') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function animatedGifEncodingProvider()
+    {
+        return [
+            'lossy' => [['encoding' => 'lossy']],
+            'lossless' => [['encoding' => 'lossless']],
+            'auto' => [['encoding' => 'auto']],
+        ];
     }
 
     public function testWithNice() {

@@ -7,6 +7,8 @@ use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Helpers\GifInfo;
+use WebPConvert\Helpers\WebpInfo;
 use WebPConvert\Options\OptionFactory;
 use ExecWithFallback\ExecWithFallback;
 
@@ -79,6 +81,30 @@ class FFMpeg extends AbstractConverter
     }
 
     /**
+     * Check if this ffmpeg build has the libwebp_anim encoder.
+     *
+     * --enable-libwebp alone does not guarantee it: at build time ffmpeg also
+     * needs libwebpmux (libwebp >= 0.5), otherwise configure warns "using
+     * libwebp without libwebpmux" and only enables the still encoder.
+     * The anim encoder has been in ffmpeg since 2.7 (2015).
+     *
+     * @return boolean
+     */
+    public function isLibwebpAnimEncoderAvailable()
+    {
+        $output = [];
+        ExecWithFallback::exec($this->getPath() . ' -encoders 2>&1', $output, $returnCode);
+        if (is_array($output)) {
+            foreach ($output as $line) {
+                if (preg_match('#libwebp_anim#', $line)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Check (general) operationality of imagack converter executable
      *
      * @throws SystemRequirementsNotMetException  if system requirements are not met
@@ -142,6 +168,29 @@ class FFMpeg extends AbstractConverter
         // compression_level maps to method, according to https://www.ffmpeg.org/ffmpeg-codecs.html#libwebp
         $commandArguments[] = '-compression_level ' . $this->options['method'];
 
+        if ($this->isAnimatedGifSource()) {
+            // Preserve the animation (and its looping) in the animated WebP.
+            // ffmpeg's default encoder selection for .webp output is not
+            // guaranteed to animate on all builds, so request the animated
+            // encoder explicitly - when this build has it. Builds without it
+            // (compiled without libwebpmux, or ffmpeg < 2.7) fall back to
+            // default selection, and the ANIM post-check in doActualConvert()
+            // catches animation loss on those
+            if ($this->isLibwebpAnimEncoderAvailable()) {
+                $commandArguments[] = '-c:v libwebp_anim';
+            } else {
+                $this->logLn(
+                    'Note: This ffmpeg build does not have the libwebp_anim encoder, so animation ' .
+                    'may not be preserved. Building ffmpeg with --enable-libwebp against libwebp ' .
+                    'with libwebpmux support provides the encoder',
+                    'italic'
+                );
+            }
+            // The webp muxer's default loop count is 1 (play once) and it does
+            // not inherit the GIF loop count, so pass the source loop count
+            $commandArguments[] = '-loop ' . $this->getLoopCountOfSource();
+        }
+
         $commandArguments[] = escapeshellarg($this->destination);
 
 
@@ -174,5 +223,52 @@ class FFMpeg extends AbstractConverter
         if ($returnCode != 0) {
             throw new SystemRequirementsNotMetException('The exec() call failed');
         }
+
+        if (($returnCode == 0) && file_exists($this->destination) && $this->isAnimatedGifSource() &&
+            !WebpInfo::isAnimated($this->destination)) {
+            // Some ffmpeg builds cannot write animated WebP and produce a
+            // static result instead. Never lose animation silently - fail this
+            // converter so the Stack can fall back
+            if (empty($this->options['allow-animation-loss'])) {
+                @unlink($this->destination);
+                throw new ConversionFailedException(
+                    'FFMpeg did not preserve animation when converting this image to WebP ' .
+                    '(the resulting WebP is static). ' .
+                    'Preserving animation requires an ffmpeg build with the libwebp_anim encoder ' .
+                    '(ffmpeg 2.7 or later, built with --enable-libwebp against libwebp with ' .
+                    'libwebpmux support; check with "ffmpeg -encoders | grep libwebp_anim"). ' .
+                    'If you would prefer converting only the first frame, ' .
+                    'set the allow-animation-loss option to true, or use another converter'
+                );
+            }
+            $this->logLn(
+                'Warning: FFMpeg did not preserve animation when converting this image to WebP. ' .
+                'The resulting WebP is static (first frame only). ' .
+                'This ffmpeg build may lack the libwebp_anim encoder, which is required to ' .
+                'preserve animation (check with "ffmpeg -encoders | grep libwebp_anim"). ' .
+                'Continuing because allow-animation-loss is true'
+            );
+        }
+    }
+
+    /**
+     * Get the loop count of the GIF source for the webp muxer -loop option.
+     * 0 means loop indefinitely. A GIF without a NETSCAPE2.0 looping
+     * extension plays once, hence the default of 1.
+     *
+     * @return integer
+     */
+    private function getLoopCountOfSource()
+    {
+        try {
+            $loopCount = GifInfo::getLoopCount($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The GIF source could not be inspected for loop count: ' . $e->getMessage(),
+                'italic'
+            );
+            return 1;
+        }
+        return ($loopCount === null) ? 1 : $loopCount;
     }
 }

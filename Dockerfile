@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y \
     libmagickwand-dev \
     imagemagick \
     graphicsmagick \
+    ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
 # PHP extensions (matcher din CI så tæt som muligt)
