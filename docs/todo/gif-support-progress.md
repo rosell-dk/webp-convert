@@ -130,6 +130,8 @@
   - static GIF converts to a static WebP and the command has no `-coalesce`.
   - animated GIF preserves animation (`ANIM` chunk) for lossy/lossless/auto, and the command contains `-coalesce`.
 
+- Follow-up research for the animation-loss help text: animated WebP writing requires ImageMagick >= 7.0.8-68 (or 6.9.10-85+) built with libwebp **and libwebpmux** (>= 0.5.0) — without libwebpmux only single-frame WebP is supported (per IM maintainer), and the webp delegate/`--with-webp` alone does not prove mux support (check: `magick -list format | grep -i webp`). Older versions write one file per frame (`name-0.webp`, ...) and never create the destination; the post-check now covers that case too (scene files cleaned up, no promotion to a static first frame). The failure/warning messages are version-dependent: an old version gets an "upgrade" message, a new-enough build gets the libwebpmux message, unknown version gets both combined. No loop-count handling needed here (unlike ffmpeg): spike-verified IM translates correctly via its internal iterations (GIF NETSCAPE loop=2, i.e. 3 plays -> WebP loop=3; infinite preserved; delays preserved), and explicit `-coalesce` also pre-empts writer-side coalescing bugs for optimized same-size frames. Known post-check false positive: GIFs whose frames are all identical collapse to static in libwebp's anim encoder (the `animated.gif` fixture does this) and are reported as animation loss — safe-side, Stack falls back.
+
 ### 8. GraphicsMagick CLI converter GIF support — commit `5148ef9`
 
 - Coexistence/spike (GraphicsMagick 1.4 snapshot-20250331, Docker): `graphicsmagick` and `imagemagick` CLI packages install side by side without conflicts (`gm` alongside `magick`/`convert`); `graphicsmagick` added to the Dockerfile test image. **GraphicsMagick's WebP encoder only writes a single frame** — plain, `-coalesce`, and lossless conversions of an animated GIF all produced static WebPs (no `ANIM`). Static GIFs convert fine.
@@ -139,7 +141,7 @@
   - animated GIF without the option throws mentioning `allow-animation-loss`, writes no destination.
   - animated GIF with the option converts to a static first-frame WebP and logs the warning.
 
-### 9. FFMpeg CLI converter GIF support — *uncommitted, awaiting review*
+### 9. FFMpeg CLI converter GIF support — commit `71b299e`
 
 - Spike-verified on ffmpeg 7.1.6 (Docker; `ffmpeg` package added to the Dockerfile so the CLI converter tests actually run there now — previously they silently no-opped): plain and converter-style conversions of an animated GIF already write an animated WebP (`VP8X` + `ANIM` + 2×`ANMF`), lossy and lossless alike — ffmpeg auto-selects the anim encoder on this build. `-loop` is not a GIF input option (errors). Static GIFs stay static, also with `-c:v libwebp_anim`.
 - Research on prerequisites for the anim encoder (for the error message below): `libwebp_anim` has been in ffmpeg since 2.7 (2015) and requires `--enable-libwebp` **plus** libwebpmux at build time (libwebp ≥ 0.5 / libwebpmux ≥ 0.4, `WebPAnimEncoder` API); without libwebpmux, configure warns "using libwebp without libwebpmux" and enables only the still `libwebp` encoder — so `--enable-libwebp` (which `checkOperationality()` verifies) does not guarantee animated support. Detect with `ffmpeg -encoders | grep libwebp_anim`. (A May–Sep 2026 window of BtbN autobuilds also lacked the encoder due to a build-script dependency bug; upstream ffmpeg still ships it.) The webp *muxer* also needs care: its `-loop` option defaults to 1 (play once) and the GIF loop count is not inherited — without an explicit `-loop`, looping was silently lost (verified: infinite-loop source produced loop count 1).
@@ -218,4 +220,5 @@
 | `4a354e2` | Add GIF support to the Imagick converter |
 | `839e5cf` | Add GIF support to the ImageMagick converter |
 | `5148ef9` | Add GIF support to the GraphicsMagick converter |
-| — (uncommitted) | FFMpeg CLI GIF support (libwebp_anim when available + loop count preserved via GifInfo::getLoopCount() + animated post-check with prerequisite message; ffmpeg in Docker test image) |
+| `71b299e` | Add GIF support to the FFMpeg converter |
+| — (uncommitted) | ImageMagick animated-prerequisite help text (version-dependent message; old-version scene-file handling; loop-count test assertion) |
