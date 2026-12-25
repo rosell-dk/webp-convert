@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y \
     libvips-dev \
     libmagickwand-dev \
     imagemagick \
+    graphicsmagick \
  && rm -rf /var/lib/apt/lists/*
 
 # PHP extensions (matcher din CI så tæt som muligt)

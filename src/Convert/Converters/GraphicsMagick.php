@@ -6,7 +6,9 @@ use WebPConvert\Convert\Converters\AbstractConverter;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
+use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Options\OptionFactory;
 use ExecWithFallback\ExecWithFallback;
 
@@ -80,6 +82,49 @@ class GraphicsMagick extends AbstractConverter
             }
         }
         return false;
+    }
+
+    /**
+     * Check if specific file is convertable with current converter / converter settings.
+     *
+     * GraphicsMagick's WebP encoder only writes a single frame, so an animated
+     * GIF would lose its animation. Such conversions are therefore only allowed
+     * when the allow-animation-loss option is true.
+     */
+    public function checkConvertability()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/gif') {
+            return;
+        }
+
+        try {
+            $isAnimated = GifInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            // GifInfo throws the helpers InvalidInputException, which the Stack does not
+            // catch as a conversion failure - translate it, so the Stack can fall back
+            throw new InvalidInputException(
+                'Failed to inspect the GIF source',
+                'The GIF source could not be inspected for animation: ' . $e->getMessage()
+            );
+        }
+
+        if (!$isAnimated) {
+            return;
+        }
+
+        $msg = 'GraphicsMagick cannot preserve animation when converting GIFs ' .
+            '(its WebP encoder only writes a single frame)';
+        if (!empty($this->options['allow-animation-loss'])) {
+            $this->logLn(
+                'Warning: ' . $msg . '. The resulting WebP will be static (first frame only). ' .
+                'Continuing because allow-animation-loss is true'
+            );
+        } else {
+            throw new SystemRequirementsNotMetException(
+                $msg . '. If you would prefer converting only the first frame, ' .
+                'set the allow-animation-loss option to true, or use another converter'
+            );
+        }
     }
 
     /**
