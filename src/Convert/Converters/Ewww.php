@@ -246,7 +246,12 @@ class Ewww extends AbstractConverter
             // The service normally preserves animation when converting GIFs to
             // WebP, but a static result must never be accepted silently - fail
             // this converter so the Stack can fall back
-            if (empty($options['allow-animation-loss'])) {
+            if ($this->allGifFramesIdentical()) {
+                $this->logLn(
+                    'Note: All frames of the GIF are identical, so the static WebP is visually ' .
+                    'equivalent to the animation - accepting the static result'
+                );
+            } elseif (empty($options['allow-animation-loss'])) {
                 @unlink($this->destination);
                 throw new ConversionFailedException(
                     'Ewww did not preserve animation when converting this image to WebP ' .
@@ -259,12 +264,13 @@ class Ewww extends AbstractConverter
                     'If you would prefer converting only the first frame, ' .
                     'set the allow-animation-loss option to true, or use another converter'
                 );
+            } else {
+                $this->logLn(
+                    'Warning: Ewww did not preserve animation when converting this image to WebP. ' .
+                    'The resulting WebP is static (first frame only). ' .
+                    'Continuing because allow-animation-loss is true'
+                );
             }
-            $this->logLn(
-                'Warning: Ewww did not preserve animation when converting this image to WebP. ' .
-                'The resulting WebP is static (first frame only). ' .
-                'Continuing because allow-animation-loss is true'
-            );
         }
     }
 

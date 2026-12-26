@@ -229,7 +229,12 @@ class FFMpeg extends AbstractConverter
             // Some ffmpeg builds cannot write animated WebP and produce a
             // static result instead. Never lose animation silently - fail this
             // converter so the Stack can fall back
-            if (empty($this->options['allow-animation-loss'])) {
+            if ($this->allGifFramesIdentical()) {
+                $this->logLn(
+                    'Note: All frames of the GIF are identical, so the static WebP is visually ' .
+                    'equivalent to the animation - accepting the static result'
+                );
+            } elseif (empty($this->options['allow-animation-loss'])) {
                 @unlink($this->destination);
                 throw new ConversionFailedException(
                     'FFMpeg did not preserve animation when converting this image to WebP ' .
@@ -242,16 +247,17 @@ class FFMpeg extends AbstractConverter
                     'If you would prefer converting only the first frame, ' .
                     'set the allow-animation-loss option to true, or use another converter'
                 );
+            } else {
+                $this->logLn(
+                    'Warning: FFMpeg did not preserve animation when converting this image to WebP. ' .
+                    'The resulting WebP is static (first frame only). ' .
+                    'This ffmpeg build may lack the libwebp_anim encoder, which is required to ' .
+                    'preserve animation (check with "ffmpeg -encoders | grep libwebp_anim"). ' .
+                    'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+                    'WebP even when animated support is present. ' .
+                    'Continuing because allow-animation-loss is true'
+                );
             }
-            $this->logLn(
-                'Warning: FFMpeg did not preserve animation when converting this image to WebP. ' .
-                'The resulting WebP is static (first frame only). ' .
-                'This ffmpeg build may lack the libwebp_anim encoder, which is required to ' .
-                'preserve animation (check with "ffmpeg -encoders | grep libwebp_anim"). ' .
-                'Note that if all frames of the GIF are identical, the encoder may write a static ' .
-                'WebP even when animated support is present. ' .
-                'Continuing because allow-animation-loss is true'
-            );
         }
     }
 

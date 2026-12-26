@@ -136,6 +136,32 @@ class GmagickTest extends TestCase
         }
     }
 
+    public function testAnimatedGifWithIdenticalFramesIsAcceptedAsStatic()
+    {
+        $this->skipIfGmagickUnavailable();
+
+        // animated.gif has two identical frames - a static WebP is visually
+        // equivalent, so no allow-animation-loss option is needed
+        $source = self::getImagePath('animated.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            Gmagick::convert($source, $destination, ['encoding' => 'lossy'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
 /*
     public function testSupported()
     {

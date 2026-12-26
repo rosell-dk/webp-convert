@@ -243,7 +243,12 @@ class Imagick extends AbstractConverter
                 $destinationExists = file_exists($this->destination);
                 $prerequisite = $this->getAnimatedWebPSupportRequirement($versionNumber);
 
-                if ($destinationExists && !empty($options['allow-animation-loss'])) {
+                if ($destinationExists && $this->allGifFramesIdentical()) {
+                    $this->logLn(
+                        'Note: All frames of the GIF are identical, so the static WebP is visually ' .
+                        'equivalent to the animation - accepting the static result'
+                    );
+                } elseif ($destinationExists && !empty($options['allow-animation-loss'])) {
                     $this->logLn(
                         'Warning: Imagick did not preserve animation when converting this image to WebP. ' .
                         'The resulting WebP is static. ' .

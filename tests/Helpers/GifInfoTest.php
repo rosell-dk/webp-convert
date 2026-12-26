@@ -110,4 +110,52 @@ class GifInfoTest extends TestCase
         $this->expectException(TargetNotFoundException::class);
         GifInfo::getLoopCount(self::imageDir() . '/i-dont-exist.gif');
     }
+
+    public function testAllFramesIdenticalReturnsTrueForIdenticalFrames()
+    {
+        $this->assertTrue(GifInfo::allFramesIdentical(self::imageDir() . '/animated.gif'));
+        $this->assertTrue(
+            GifInfo::allFramesIdentical(self::imageDir() . '/animated-without-netscape-extension.gif')
+        );
+    }
+
+    public function testAllFramesIdenticalIgnoresFrameDelays()
+    {
+        $this->assertTrue(
+            GifInfo::allFramesIdentical(self::imageDir() . '/animated-identical-frames-different-delays.gif')
+        );
+    }
+
+    public function testAllFramesIdenticalReturnsFalseForDistinctFrames()
+    {
+        $this->assertFalse(GifInfo::allFramesIdentical(self::imageDir() . '/animated-two-colors.gif'));
+    }
+
+    public function testAllFramesIdenticalReturnsFalseForSingleFrame()
+    {
+        $this->assertFalse(GifInfo::allFramesIdentical(self::imageDir() . '/test.gif'));
+        $this->assertFalse(
+            GifInfo::allFramesIdentical(self::imageDir() . '/static-with-netscape-extension.gif')
+        );
+    }
+
+    public function testAllFramesIdenticalReturnsFalseWhenDisposalIsNotNoneOrUnspecified()
+    {
+        // Identical frame blocks, but with disposal method "restore to background":
+        // the composited frames can differ, so identity cannot be proven
+        $this->assertFalse(
+            GifInfo::allFramesIdentical(self::imageDir() . '/animated-identical-frames-dispose-background.gif')
+        );
+    }
+
+    public function testAllFramesIdenticalReturnsFalseForNonGif()
+    {
+        $this->assertFalse(GifInfo::allFramesIdentical(self::imageDir() . '/test.jpg'));
+    }
+
+    public function testAllFramesIdenticalMissingFileThrows()
+    {
+        $this->expectException(TargetNotFoundException::class);
+        GifInfo::allFramesIdentical(self::imageDir() . '/i-dont-exist.gif');
+    }
 }

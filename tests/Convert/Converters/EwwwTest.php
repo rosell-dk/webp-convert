@@ -167,22 +167,26 @@ class EwwwTest extends TestCase
         }
     }
 
-    public function testAnimatedGifWithIdenticalFramesThrowsWhenAnimationLossNotAllowed()
+    public function testAnimatedGifWithIdenticalFramesIsAcceptedAsStatic()
     {
         $this->skipIfEwwwUnavailable();
 
         // animated.gif has two identical frames, which encoders collapse to a
-        // static WebP. The post-check must report this as animation loss
-        // (instead of silently accepting a static result) unless allowed
+        // static WebP. That is visually equivalent to the animation, so it is
+        // accepted (with a note, not a warning) without allow-animation-loss
         $source = self::getImagePath('animated.gif');
         $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
 
         try {
-            Ewww::convert($source, $destination, ['encoding' => 'lossy']);
-            $this->fail('Expected ConversionFailedException was not thrown');
-        } catch (ConversionFailedException $e) {
-            $this->assertTrue(strpos($e->getMessage(), 'allow-animation-loss') !== false);
-            $this->assertFalse(file_exists($destination));
+            Ewww::convert($source, $destination, ['encoding' => 'lossy'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);
@@ -211,7 +215,7 @@ class EwwwTest extends TestCase
             $this->assertSame('RIFF', substr($webp, 0, 4));
             $this->assertSame('WEBP', substr($webp, 8, 4));
             $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
-            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'allow-animation-loss') !== false);
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);

@@ -325,13 +325,21 @@ class Vips extends AbstractConverter
             // libwebpmux, or libvips < 8.8). Never lose animation silently -
             // fail this converter so the Stack can fall back
             $prerequisite = $this->getAnimatedWebPSupportRequirement($this->getLibvipsVersion());
-            if (!empty($this->options['allow-animation-loss'])) {
-                $this->logLn(
-                    'Warning: Vips did not preserve animation when converting this image to WebP. ' .
-                    'The resulting WebP is static (first frame only). ' .
-                    $prerequisite . '. ' .
-                    'Continuing because allow-animation-loss is true'
-                );
+            $allFramesIdentical = $this->allGifFramesIdentical();
+            if ($allFramesIdentical || !empty($this->options['allow-animation-loss'])) {
+                if ($allFramesIdentical) {
+                    $this->logLn(
+                        'Note: All frames of the GIF are identical, so the static WebP is visually ' .
+                        'equivalent to the animation - accepting the static result'
+                    );
+                } else {
+                    $this->logLn(
+                        'Warning: Vips did not preserve animation when converting this image to WebP. ' .
+                        'The resulting WebP is static (first frame only). ' .
+                        $prerequisite . '. ' .
+                        'Continuing because allow-animation-loss is true'
+                    );
+                }
                 if ($loadAllPages) {
                     // The static result may contain all frames stacked in a single
                     // tall image (builds without animated WebP support encode the

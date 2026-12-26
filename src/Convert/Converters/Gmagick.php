@@ -116,6 +116,14 @@ class Gmagick extends AbstractConverter
             return;
         }
 
+        if ($this->allGifFramesIdentical()) {
+            $this->logLn(
+                'Note: All frames of the GIF are identical, so a static WebP is visually ' .
+                'equivalent to the animation'
+            );
+            return;
+        }
+
         $msg = 'Gmagick cannot preserve animation when converting GIFs ' .
             '(GraphicsMagick\'s WebP encoder only writes a single frame)';
         if (!empty($this->options['allow-animation-loss'])) {

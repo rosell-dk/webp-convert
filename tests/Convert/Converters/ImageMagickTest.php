@@ -152,6 +152,33 @@ class ImageMagickTest extends TestCase
         }
     }
 
+    public function testAnimatedGifWithIdenticalFramesIsAcceptedAsStatic()
+    {
+        $this->skipIfImageMagickUnavailable();
+
+        // animated.gif has two identical frames - encoders collapse them to a
+        // static WebP, which is visually equivalent and must be accepted
+        // without the allow-animation-loss option
+        $source = self::getImagePath('animated.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            ImageMagick::convert($source, $destination, ['encoding' => 'lossy'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
     public function animatedGifEncodingProvider()
     {
         return [

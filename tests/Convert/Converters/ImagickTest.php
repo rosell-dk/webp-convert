@@ -3,6 +3,7 @@
 namespace WebPConvert\Tests\Convert\Converters;
 
 use WebPConvert\Convert\Converters\Imagick;
+use WebPConvert\Loggers\BufferLogger;
 
 use PHPUnit\Framework\TestCase;
 
@@ -130,6 +131,33 @@ class ImagickTest extends TestCase
 
             // The GIF loop count (0 = infinite) must be preserved
             $this->assertSame(0, $this->webpAnimLoopCount($webp));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedGifWithIdenticalFramesIsAcceptedAsStatic()
+    {
+        $this->skipIfImagickGifWebpUnavailable();
+
+        // animated.gif has two identical frames - encoders collapse them to a
+        // static WebP, which is visually equivalent and must be accepted
+        // without the allow-animation-loss option
+        $source = self::$imageDir . 'animated.gif';
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            Imagick::convert($source, $destination, ['encoding' => 'lossy'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);

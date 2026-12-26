@@ -153,6 +153,14 @@ class Gd extends AbstractConverter
             return;
         }
 
+        if ($this->allGifFramesIdentical()) {
+            $this->logLn(
+                'Note: All frames of the GIF are identical, so a static WebP is visually ' .
+                'equivalent to the animation'
+            );
+            return;
+        }
+
         $msg = 'Gd cannot preserve animation when converting GIFs (it only loads the first frame)';
         if (!empty($this->options['allow-animation-loss'])) {
             $this->logLn(

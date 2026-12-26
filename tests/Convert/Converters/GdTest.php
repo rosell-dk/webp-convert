@@ -234,7 +234,7 @@ class GdTest extends CompatibleTestCase
             $this->markTestSkipped('GD GIF/WebP is not available.');
         }
 
-        $source = self::getImagePath('animated.gif');
+        $source = self::getImagePath('animated-two-colors.gif');
         $destination = $source . '.' . uniqid('', true) . '.webp';
 
         try {
@@ -257,7 +257,7 @@ class GdTest extends CompatibleTestCase
             $this->markTestSkipped('GD GIF/WebP is not available.');
         }
 
-        $source = self::getImagePath('animated.gif');
+        $source = self::getImagePath('animated-two-colors.gif');
         $destination = $source . '.' . uniqid('', true) . '.webp';
         $bufferLogger = new BufferLogger();
 
@@ -279,6 +279,34 @@ class GdTest extends CompatibleTestCase
 
             // The loss of animation must be logged as a warning
             $this->assertTrue(strpos($bufferLogger->getText("\n"), 'allow-animation-loss') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedGifWithIdenticalFramesIsAcceptedAsStatic()
+    {
+        if (!extension_loaded('gd') || !function_exists('imagewebp') || !function_exists('imagecreatefromgif')) {
+            $this->markTestSkipped('GD GIF/WebP is not available.');
+        }
+
+        // animated.gif has two identical frames - a static WebP is visually
+        // equivalent, so no allow-animation-loss option is needed
+        $source = self::getImagePath('animated.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            Gd::convert($source, $destination, ['encoding' => 'lossy'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);

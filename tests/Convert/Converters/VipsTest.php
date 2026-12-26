@@ -198,13 +198,13 @@ class VipsTest extends TestCase
         }
     }
 
-    public function testAnimatedGifWithIdenticalFramesConvertsFirstFrameWhenAnimationLossAllowed()
+    public function testAnimatedGifWithIdenticalFramesIsAcceptedAsStatic()
     {
         $this->skipIfVipsUnavailable();
 
-        // animated.gif has two identical frames, which the encoder collapses
-        // to a static WebP. With allow-animation-loss set, that static result
-        // (first frame) is accepted with a warning instead of failing
+        // animated.gif has two identical frames, which encoders collapse to a
+        // static WebP. That is visually equivalent to the animation, so it is
+        // accepted (with a note, not a warning) without allow-animation-loss
         $source = $this->getImagePath('animated.gif');
         $destination = $source . '.' . uniqid('', true) . '.webp';
         $bufferLogger = new BufferLogger();
@@ -213,7 +213,7 @@ class VipsTest extends TestCase
             Vips::convert(
                 $source,
                 $destination,
-                ['encoding' => 'lossy', 'allow-animation-loss' => true],
+                ['encoding' => 'lossy'],
                 $bufferLogger
             );
 
@@ -223,7 +223,7 @@ class VipsTest extends TestCase
             $this->assertSame('WEBP', substr($webp, 8, 4));
             $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
 
-            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'allow-animation-loss') !== false);
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'identical') !== false);
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);

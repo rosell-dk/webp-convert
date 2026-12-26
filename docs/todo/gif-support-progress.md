@@ -183,7 +183,7 @@
   - animated GIF with `allow-animation-loss=true` still preserves animation on a capable build (option only accepts loss when preservation fails).
   - animated GIF with identical frames (collapsed to static by the encoder) with `allow-animation-loss=true` accepts the static first frame with a warning.
 
-### 12. Ewww cloud converter GIF support — *uncommitted, awaiting review*
+### 12. Ewww cloud converter GIF support — commit `ade570b`
 
 - Docs + manual test with the maintainer's API key (`WEBPCONVERT_EWWW_API_KEY`, status "great"): EWWW's `/v2/` endpoint with `webp=1` converts GIFs (paid API per EWWW docs; plugin changelog: GIF-to-WebP via API since 5.5.0/2020) and **preserves animation** — verified: animated-two-colors.gif -> VP8X ANIM loop=0, 2x100ms ANMF (lossless, as EWWW docs note for GIF conversion); static GIF -> static VP8L.
 - So no conversion-path changes were needed; what was missing is the safety net (a static result for an animated GIF would previously be accepted silently — e.g. GIFs whose frames are all identical collapse in the encoder):
@@ -193,6 +193,13 @@
   - static GIF converts to a static WebP.
   - animated GIF preserves animation (`ANIM` chunk, loop count 0 preserved).
   - animated GIF with identical frames throws mentioning `allow-animation-loss` by default (no destination written), and converts to an accepted static WebP with a warning when animation loss is allowed.
+
+### 13. Identical-frames GIFs accepted as static — *uncommitted, awaiting review*
+
+- Maintainer decision: a GIF whose frames are all identical is not meaningfully animated, so a static WebP should be accepted without `allow-animation-loss`. Implemented as a conservative byte-identity heuristic in `GifInfo::allFramesIdentical()` (streaming hash of each frame's GCE disposal/transparency, descriptor, local palette, LZW data; delays ignored; disposal other than 0/1 never qualifies; >= 2 frames required). False negatives are safe-side (recompressed duplicates still treated as animated), false positives are not possible under these restrictions. New fixtures: `animated-identical-frames-different-delays.gif` (identical, accepted), `animated-identical-frames-dispose-background.gif` (identical bytes but disposal=2, rejected).
+- Called only at decision points (not inside `isAnimatedGifSource()`, per maintainer input): the three pre-gates (Gd, GraphicsMagick, Gmagick) treat identical frames as not animated; the five post-checks (Imagick, ImageMagick, FFMpeg, Vips, Ewww) accept the static result with a note instead of throwing/warning. Vips additionally re-saves first-frame-only in that case (tall-strip guard). Shared wrapper `AbstractConverter::allGifFramesIdentical()` handles uninspectable GIFs as "not identical".
+- Note the default Stack already accepted such files via Cwebp/gif2webp (which collapses identical frames and has no gate); this closes the explicit-converter and no-cwebp paths.
+- Tests: `GifInfoTest` (+7: identical true incl. different-delays, distinct/single/disposal/non-GIF false, missing throws); Gd gate tests switched to the distinct-frame fixture (they previously used the identical-frame `animated.gif`, which now legitimately passes the gate) plus identical-acceptance tests in the Gd, GraphicsMagick, Gmagick, Imagick, ImageMagick, FFMpeg, Vips and Ewww suites (Ewww/Vips identical tests updated from throw/warn expectations to acceptance).
 
 ## Verification so far
 
@@ -218,6 +225,7 @@
 | `docker compose run --rm test-gmagick php vendor/bin/phpunit tests/Convert/Converters/GmagickTest.php` | OK (4 tests, incl. 3 new GIF tests; separate image without imagick, which conflicts with gmagick) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` | OK (14 tests, incl. 6 new GIF tests; php-vips C extension now in the test image) |
 | `php vendor/bin/phpunit tests/Convert/Converters/EwwwTest.php` (with `WEBPCONVERT_EWWW_API_KEY` set) | OK (10 tests, incl. 4 new GIF tests that skip when no key is configured) |
+| `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (20 tests, incl. 7 new allFramesIdentical tests; identical-acceptance tests also green in Gd/GraphicsMagick/Gmagick/Imagick/ImageMagick/FFMpeg/Vips/Ewww suites) |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
@@ -231,6 +239,7 @@
 - **Gmagick (extension)** supports static GIFs; animated GIFs are gated by `allow-animation-loss` (GraphicsMagick's WebP encoder only writes a single frame). Previously animated GIFs produced GIF bytes in the .webp destination.
 - **Vips (extension)** supports GIF: static GIFs convert; animated GIFs are loaded with all pages (`n=-1`, libvips >= 8.8) and preserved, with the same static-output post-check gate.
 - **Ewww (cloud)** supports GIF: static and animated GIFs convert via the EWWW API (`webp=1`, paid key), animation preserved (verified manually with a real key), with an ANIM post-check gate.
+- **All converters**: GIFs whose frames are all identical (conservative byte-identity check in `GifInfo::allFramesIdentical()`; disposal restricted to 0/1; delays ignored) are accepted as static WebP without `allow-animation-loss` — the static result is visually equivalent.
 - Every other converter still rejects GIF (most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
@@ -269,4 +278,5 @@
 | `1086317` | Name Imagick animated WebP prerequisites in failure messages |
 | `0962d1d` | Add GIF support to the Gmagick converter |
 | `80ea6d6` | Add GIF support to the Vips converter |
-| — (uncommitted) | Ewww cloud GIF support (service already preserves animation; ANIM post-check gate; real-key tests that skip without a key) |
+| `ade570b` | Add GIF support to the Ewww converter |
+| — (uncommitted) | Accept identical-frame GIFs as static WebP (GifInfo::allFramesIdentical() heuristic; gates + post-checks in all converters) |

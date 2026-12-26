@@ -291,7 +291,12 @@ class ImageMagick extends AbstractConverter
             $destinationExists = file_exists($this->destination);
             $prerequisite = $this->getAnimatedWebPSupportRequirement($versionNumber);
 
-            if ($destinationExists && !empty($this->options['allow-animation-loss'])) {
+            if ($destinationExists && $this->allGifFramesIdentical()) {
+                $this->logLn(
+                    'Note: All frames of the GIF are identical, so the static WebP is visually ' .
+                    'equivalent to the animation - accepting the static result'
+                );
+            } elseif ($destinationExists && !empty($this->options['allow-animation-loss'])) {
                 $this->logLn(
                     'Warning: ImageMagick did not preserve animation when converting this image to WebP. ' .
                     'The resulting WebP is static (first frame only). ' .
