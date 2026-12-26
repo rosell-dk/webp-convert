@@ -5,6 +5,7 @@ namespace WebPConvert\Tests\Convert\Converters;
 use WebPConvert\Convert\Converters\Vips;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Loggers\BufferLogger;
 use WebPConvert\Exceptions\InvalidInput\TargetNotFoundException;
 use WebPConvert\Tests\Convert\Exposers\VipsExposer;
 
@@ -63,6 +64,171 @@ class VipsTest extends TestCase
             return false;
         }
         return true;
+    }
+
+    private function skipIfVipsUnavailable()
+    {
+        reset_pretending();
+        $converter = new Vips($this->getImagePath('test.gif'), $this->getImagePath('test.gif.webp'));
+        try {
+            $converter->checkOperationality();
+        } catch (\Exception $e) {
+            $this->markTestSkipped('Vips converter is not operational: ' . $e->getMessage());
+        }
+    }
+
+    private function webpHasChunk($webp, $chunkType)
+    {
+        if (substr($webp, 0, 4) != 'RIFF' || substr($webp, 8, 4) != 'WEBP') {
+            return false;
+        }
+
+        $length = strlen($webp);
+        for ($offset = 12; $offset + 8 <= $length;) {
+            $chunkSize = unpack('V', substr($webp, $offset + 4, 4));
+            $chunkSize = $chunkSize[1];
+            if ($chunkSize > $length - $offset - 8) {
+                return false;
+            }
+            if (substr($webp, $offset, 4) == $chunkType) {
+                return true;
+            }
+            $offset += 8 + $chunkSize + ($chunkSize % 2);
+        }
+
+        return false;
+    }
+
+    private function webpAnimLoopCount($webp)
+    {
+        $pos = strpos($webp, 'ANIM');
+        if ($pos === false) {
+            return null;
+        }
+        // ANIM chunk data: background color (4 bytes), then loop count (uint16 LE)
+        $loop = unpack('v', substr($webp, $pos + 12, 2));
+        return $loop[1];
+    }
+
+    public function testConvertStaticGif()
+    {
+        $this->skipIfVipsUnavailable();
+
+        $source = $this->getImagePath('test.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Vips::convert($source, $destination, ['encoding' => 'lossy']);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    /**
+     * @dataProvider animatedGifEncodingProvider
+     */
+    public function testConvertAnimatedGifPreservesAnimation($encodingOptions)
+    {
+        $this->skipIfVipsUnavailable();
+
+        $source = $this->getImagePath('animated-two-colors.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            Vips::convert($source, $destination, $encodingOptions);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+
+            // The animation must be preserved in the resulting WebP
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+
+            // The GIF loop count (0 = infinite) must be preserved
+            $this->assertSame(0, $this->webpAnimLoopCount($webp));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function animatedGifEncodingProvider()
+    {
+        return [
+            'lossy' => [['encoding' => 'lossy']],
+            'lossless' => [['encoding' => 'lossless']],
+            'auto' => [['encoding' => 'auto']],
+        ];
+    }
+
+    public function testAnimatedGifPreservesAnimationWhenAnimationLossAllowed()
+    {
+        $this->skipIfVipsUnavailable();
+
+        $source = $this->getImagePath('animated-two-colors.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+
+        try {
+            // allow-animation-loss only accepts loss when preservation is not
+            // possible - a capable build must still preserve the animation
+            Vips::convert(
+                $source,
+                $destination,
+                ['encoding' => 'lossy', 'allow-animation-loss' => true]
+            );
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+            $this->assertSame(0, $this->webpAnimLoopCount($webp));
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedGifWithIdenticalFramesConvertsFirstFrameWhenAnimationLossAllowed()
+    {
+        $this->skipIfVipsUnavailable();
+
+        // animated.gif has two identical frames, which the encoder collapses
+        // to a static WebP. With allow-animation-loss set, that static result
+        // (first frame) is accepted with a warning instead of failing
+        $source = $this->getImagePath('animated.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            Vips::convert(
+                $source,
+                $destination,
+                ['encoding' => 'lossy', 'allow-animation-loss' => true],
+                $bufferLogger
+            );
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertSame('RIFF', substr($webp, 0, 4));
+            $this->assertSame('WEBP', substr($webp, 8, 4));
+            $this->assertFalse($this->webpHasChunk($webp, 'ANIM'));
+
+            $this->assertTrue(strpos($bufferLogger->getText("\n"), 'allow-animation-loss') !== false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
     }
 
     public function testCreateParamsForVipsWebPSave1()

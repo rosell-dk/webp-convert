@@ -158,7 +158,7 @@
   - animated GIF preserves animation (`ANIM` chunk, loop count 0 preserved) for lossy/lossless/auto, and the command line contains `-c:v libwebp_anim`.
 - `GifInfo::getLoopCount()` tests in `tests/Helpers/GifInfoTest.php` (verified red before — method missing; infinite loop = 0, no extension = null, static GIF with extension = 0, non-GIF = null, missing file throws) and loop-count assertion in the FFMpeg animated test (verified red before — output loop count was 1).
 
-### 10. Gmagick extension GIF support — *uncommitted, awaiting review*
+### 10. Gmagick extension GIF support — commit `0962d1d`
 
 - Spike-verified (PECL gmagick 2.0.6RC1 + GraphicsMagick 1.4, Docker): **the imagick and gmagick PHP extensions conflict** ("Cannot load module imagick because conflicting module gmagick is already loaded") — unlike the CLIs they cannot coexist in one PHP process, so tests need a separate image: new `Dockerfile.gmagick` (gmagick instead of imagick; imagick not enabled) + `test-gmagick` compose service.
 - Worse than silent first-frame loss, the pre-existing code wrote **GIF bytes into the .webp destination** for animated GIFs: `Gmagick::getImageBlob()` on a multi-frame image returns the source-format (GIF) blob despite `setimageformat('WEBP')` (verified: 85-byte GIF89a blob). Static GIFs were unaffected (valid WebP).
@@ -169,6 +169,19 @@
   - static GIF converts to a static WebP.
   - animated GIF without the option throws mentioning `allow-animation-loss`, writes no destination.
   - animated GIF with the option converts to a static first-frame WebP (valid RIFF) and logs the warning.
+
+### 11. Vips extension GIF support — *uncommitted, awaiting review*
+
+- Reality check first: this converter uses the old php-vips C extension (`vips_*` functions; PECL vips 1.0.13, deprecated upstream in favour of the FFI-based jcupitt/vips 2.x, which this converter does not use). The extension still builds on PHP 8.4 (verified) and is now installed in the Docker test image, so the converter tests really run there.
+- Spike-verified (libvips 8.16.1): animated WebP read/write exists since libvips 8.8, but **loaders load only the first page by default** — the converter passed no loader options, so animated GIFs silently became static first frames. Loading with `n=-1` (all pages as a tall strip with loop/delay metadata) preserves animation, loop count and delays (verified, incl. finite loop counts). The saver additionally requires libwebp with libwebpmux at libvips build time, like ImageMagick.
+- `src/Convert/Converters/Vips.php`:
+  - `createImageResource()`: animated GIF sources are loaded with `n=-1` (libvips >= 8.8) so webpsave writes an animated WebP — preservation is always attempted first (also when `allow-animation-loss=true`; the option only accepts loss when preservation fails, per maintainer clarification, with the option description updated accordingly). If preservation failed, the post-check falls back to a first-page-only re-save, because loading all pages on a build without animated support would stack all frames into one tall static image.
+  - Post-check after webpsave (same pattern as the other animated-capable converters): a static result for an animated GIF fails this converter (destination unlinked) or logs a warning when animation loss is allowed, with a version-dependent prerequisite message (libvips < 8.8 / built without libwebpmux / unknown, plus the identical-frames caveat). Version detected via `vips_version()` (library version, not extension version).
+- Tests added to `tests/Convert/Converters/VipsTest.php` (skip when not operational via `checkOperationality()`; verified red before in Docker — animated GIFs became static — green after):
+  - static GIF converts to a static WebP.
+  - animated GIF preserves animation (`ANIM` chunk, loop count 0 preserved) for lossy/lossless/auto.
+  - animated GIF with `allow-animation-loss=true` still preserves animation on a capable build (option only accepts loss when preservation fails).
+  - animated GIF with identical frames (collapsed to static by the encoder) with `allow-animation-loss=true` accepts the static first frame with a warning.
 
 ## Verification so far
 
@@ -192,6 +205,7 @@
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/FFMpegTest.php` | OK (6 tests, incl. 4 new GIF tests; ffmpeg now in the test image) |
 | `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (13 tests, incl. 5 new getLoopCount tests) |
 | `docker compose run --rm test-gmagick php vendor/bin/phpunit tests/Convert/Converters/GmagickTest.php` | OK (4 tests, incl. 3 new GIF tests; separate image without imagick, which conflicts with gmagick) |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` | OK (14 tests, incl. 6 new GIF tests; php-vips C extension now in the test image) |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
@@ -202,13 +216,14 @@
 - **ImageMagick (CLI)** supports GIF: static GIFs convert; animated GIFs are `-coalesce`d and preserved (verified on IM 7.1.1-43 CLI), with the same static-output post-check gate.
 - **GraphicsMagick (CLI)** supports static GIFs; animated GIFs are gated by `allow-animation-loss` (its WebP encoder writes a single frame only — verified, no animated output possible).
 - **FFMpeg (CLI)** supports GIF: static GIFs convert; animated GIFs get `-c:v libwebp_anim` and are preserved (verified on ffmpeg 7.1.6), with the same static-output post-check gate.
-- **Gmagick (extension)** supports static GIFs; animated GIFs are gated by `allow-animation-loss` (GraphicsMagick's WebP encoder writes a single frame only). Previously animated GIFs produced GIF bytes in the .webp destination.
+- **Gmagick (extension)** supports static GIFs; animated GIFs are gated by `allow-animation-loss` (GraphicsMagick's WebP encoder only writes a single frame). Previously animated GIFs produced GIF bytes in the .webp destination.
+- **Vips (extension)** supports GIF: static GIFs convert; animated GIFs are loaded with all pages (`n=-1`, libvips >= 8.8) and preserved, with the same static-output post-check gate.
 - Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. Vips / Ewww / Wpc: verify capability; support static GIF where possible, gate animated otherwise.
+1. Ewww / Wpc (cloud): verify capability; support static GIF where possible, gate animated otherwise.
 3. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
 4. Port to `image-convert` (adapted, with its own tests).
 
@@ -216,6 +231,7 @@
 
 - Animated GIF with a static-only converter: settled for Gd as a convertability (`checkConvertability()`) failure via `SystemRequirementsNotMetException`, which `Stack` catches and falls through on. Keep this pattern for other static-only converters unless a case suggests otherwise.
 - Cloud converters (Ewww/Wpc): how to detect animation loss remotely?
+- Future idea (noted for later assessment, maintainer suggestion): a `discard-animation` option so users can intentionally drop animation and get a static first-frame WebP even with converters that could preserve it. Distinct from `allow-animation-loss` (which only accepts loss when preservation is not possible, after trying). Open questions if pursued: naming/interaction with `allow-animation-loss`, how Stack/converter selection should behave when discarding is requested, and per-converter implementation (first-frame loading, single-frame gif2webp/cwebp modes, etc.). Default would presumably be `false`.
 - `gif` in docs everywhere `jpeg`/`png` are mentioned? (option plumbing done; docs pending)
 - Separate "supports animated GIF" capability signal for converter metadata/UI?
 - Remaining gif2webp flags (`-min_size`, `-kmin`/`-kmax`, `-f` filter strength, `-mt`): currently only via `gif2webp-command-line-options`; promote to general/unique options if demand appears?
@@ -238,4 +254,5 @@
 | `71b299e` | Add GIF support to the FFMpeg converter |
 | `41931ef` | Name ImageMagick animated WebP prerequisites in failure messages |
 | `1086317` | Name Imagick animated WebP prerequisites in failure messages |
-| — (uncommitted) | Gmagick extension GIF support (static only; animated gated on allow-animation-loss; first-frame [0] reading fixes GIF-bytes bug; separate test-gmagick Docker service) |
+| `0962d1d` | Add GIF support to the Gmagick converter |
+| — (uncommitted) | Vips extension GIF support (load all pages n=-1 for animated GIFs + animated post-check with version-dependent message; php-vips C extension in Docker test image) |

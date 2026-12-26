@@ -91,8 +91,11 @@ trait OptionsTrait
             ['allow-animation-loss', 'boolean', [
                 'title' => 'Allow animation loss',
                 'description' =>
-                    'When converting an animated GIF with a converter that cannot preserve animation, ' .
-                    'allow the conversion to continue and produce a static WebP (first frame) instead of failing. ' .
+                    'When converting an animated GIF and the animation cannot be preserved (eg the converter ' .
+                    'only supports static images, or this particular build ended up writing a static WebP), ' .
+                    'allow the conversion to continue and produce a static WebP (first frame) instead of failing, ' .
+                    'and log a warning. Converters always try to preserve the animation first - this option only ' .
+                    'accepts the loss when preservation is not possible. ' .
                     'Leave disabled (the default) to fail such conversions, so another converter can be tried. ' .
                     'Only relevant for GIF sources',
                 'default' => false,

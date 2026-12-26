@@ -6,6 +6,7 @@ use WebPConvert\Convert\Converters\AbstractConverter;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
+use WebPConvert\Helpers\WebpInfo;
 use WebPConvert\Options\BooleanOption;
 use WebPConvert\Options\IntegerOption;
 
@@ -111,11 +112,25 @@ class Vips extends AbstractConverter
      * @throws  ConversionFailedException  if image resource cannot be created
      * @return  resource  vips image resource
      */
-    private function createImageResource()
+    private function createImageResource($loadAllPages = null)
     {
         // We are currently using vips_image_new_from_file(), but we could consider
         // calling vips_jpegload / vips_pngload instead
-        $result = /** @scrutinizer ignore-call */ vips_image_new_from_file($this->source, []);
+        if ($loadAllPages === null) {
+            $loadAllPages = $this->isAnimatedGifSource() && $this->supportsLoadingAllPages();
+        }
+        $loadOptions = [];
+        if ($loadAllPages) {
+            // By default libvips loaders only load the first page of an animated
+            // image. Load all pages (as a tall strip carrying page-height,
+            // n-pages, loop and delay metadata), so that webpsave() writes an
+            // animated WebP instead of a static one. The "n" loader option
+            // requires libvips >= 8.8. Preservation is always attempted for
+            // animated GIFs - when allow-animation-loss is set and it fails,
+            // doActualConvert() falls back to a first-page-only load
+            $loadOptions['n'] = -1;
+        }
+        $result = /** @scrutinizer ignore-call */ vips_image_new_from_file($this->source, $loadOptions);
         if ($result === -1) {
             /*throw new ConversionFailedException(
                 'Failed creating new vips image from file: ' . $this->source
@@ -299,8 +314,107 @@ class Vips extends AbstractConverter
         ]);
         return;*/
 
-        $im = $this->createImageResource();
+        $loadAllPages = $this->isAnimatedGifSource() && $this->supportsLoadingAllPages();
+        $im = $this->createImageResource($loadAllPages);
         $options = $this->createParamsForVipsWebPSave();
         $this->webpsave($im, $options);
+
+        if ($this->isAnimatedGifSource() && file_exists($this->destination)
+            && !WebpInfo::isAnimated($this->destination)) {
+            // This libvips build did not write an animated WebP (eg built without
+            // libwebpmux, or libvips < 8.8). Never lose animation silently -
+            // fail this converter so the Stack can fall back
+            $prerequisite = $this->getAnimatedWebPSupportRequirement($this->getLibvipsVersion());
+            if (!empty($this->options['allow-animation-loss'])) {
+                $this->logLn(
+                    'Warning: Vips did not preserve animation when converting this image to WebP. ' .
+                    'The resulting WebP is static (first frame only). ' .
+                    $prerequisite . '. ' .
+                    'Continuing because allow-animation-loss is true'
+                );
+                if ($loadAllPages) {
+                    // The static result may contain all frames stacked in a single
+                    // tall image (builds without animated WebP support encode the
+                    // loaded tall strip as-is). Replace it with a proper
+                    // first-frame-only conversion
+                    $firstFrameIm = $this->createImageResource(false);
+                    $this->webpsave($firstFrameIm, $options);
+                }
+            } else {
+                @unlink($this->destination);
+                throw new ConversionFailedException(
+                    'Vips did not preserve animation when converting this image to WebP ' .
+                    '(the resulting WebP is static). ' .
+                    $prerequisite . '. ' .
+                    'If you would prefer converting only the first frame, ' .
+                    'set the allow-animation-loss option to true, or use another converter'
+                );
+            }
+        }
+    }
+
+    /**
+     * Get the libvips library version number (ie "8.16.1"), or 'unknown' if it
+     * cannot be determined. This is the library version, not to be confused
+     * with the php-vips extension version.
+     *
+     * @return string
+     */
+    private function getLibvipsVersion()
+    {
+        if (function_exists('vips_version')) {
+            $version = vips_version();
+            if (is_string($version) && preg_match('#\d+\.\d+(?:\.\d+)?#', $version, $matches)) {
+                return $matches[0];
+            }
+        }
+        return 'unknown';
+    }
+
+    /**
+     * Whether the libvips loaders support loading all pages of an animated
+     * image with the "n" option (requires libvips >= 8.8). With an unknown
+     * version, loading all pages is attempted - if the option is not
+     * supported, the load will fail and the conversion with it.
+     *
+     * @return boolean
+     */
+    private function supportsLoadingAllPages()
+    {
+        $versionNumber = $this->getLibvipsVersion();
+        return ($versionNumber === 'unknown') || version_compare($versionNumber, '8.8', '>=');
+    }
+
+    /**
+     * Describe the animated WebP prerequisite that this libvips version or
+     * build apparently misses (used in the animation-loss messages).
+     * Animated WebP writing was added in libvips 8.8 and additionally
+     * requires libwebp with libwebpmux support at build time (without
+     * libwebpmux, only single-frame WebP is supported). With an unknown
+     * version, both are mentioned.
+     *
+     * @param  string  $versionNumber  Libvips version number, or 'unknown'
+     * @return string
+     */
+    private function getAnimatedWebPSupportRequirement($versionNumber)
+    {
+        $identicalFramesNote = 'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+            'WebP even when animated support is present';
+
+        if ($versionNumber === 'unknown') {
+            return 'Preserving animation requires libvips >= 8.8 built with WebP support including ' .
+                'libwebpmux (without libwebpmux, only single-frame WebP is supported). ' .
+                $identicalFramesNote;
+        }
+
+        if (!version_compare($versionNumber, '8.8', '>=')) {
+            return 'This libvips version (' . $versionNumber . ') cannot write animated WebP - ' .
+                'support was added in libvips 8.8';
+        }
+
+        return 'This libvips build (' . $versionNumber . ') apparently lacks animated WebP support, ' .
+            'which requires libwebp with libwebpmux support at build time ' .
+            '(without libwebpmux, only single-frame WebP is supported). ' .
+            $identicalFramesNote;
     }
 }

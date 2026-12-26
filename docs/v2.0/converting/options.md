@@ -80,9 +80,9 @@ Controls what happens when `encoding` is set to `lossless` but the converter/run
 ```
 Type:          boolean
 Default:       false
-Supported by:  all (only has effect in converters that cannot preserve animation, currently gd)
+Supported by:  all (only has effect when animation cannot be preserved, see below)
 ```
-Controls what happens when an animated GIF is converted with a converter that cannot preserve animation (ie the *gd* converter, which only loads the first frame). When `false` (the default), the conversion fails for that converter with an error, so another converter can be tried (ie the *cwebp* converter, which preserves animation via *gif2webp*). When `true`, the conversion continues and produces a static WebP containing only the first frame, and a warning is logged. Only relevant when the source is an animated GIF.<br><br>
+Controls what happens when an animated GIF is converted and the animation cannot be preserved — for example with a converter that only supports static images (ie the *gd* converter, which only loads the first frame), or when a particular build ends up writing a static WebP anyway. Converters always try to preserve the animation first; this option only accepts the loss when preservation is not possible. When `false` (the default), the conversion fails for that converter with an error, so another converter can be tried (ie the *cwebp* converter, which preserves animation via *gif2webp*). When `true`, the conversion continues and produces a static WebP containing only the first frame, and a warning is logged. Only relevant when the source is an animated GIF.<br><br>
 
 ### `encoding-mixed`
 ```

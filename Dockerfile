@@ -34,6 +34,11 @@ RUN docker-php-ext-configure gd \
 RUN pecl install imagick \
  && docker-php-ext-enable imagick
 
+# Vips (fra PECL) - the old C extension API used by the Vips converter
+# (deprecated upstream in favour of FFI, but still builds and works)
+RUN pecl install vips \
+ && docker-php-ext-enable vips
+
 # Composer (direkte i image)
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
