@@ -239,15 +239,15 @@
 - **Gmagick (extension)** supports static GIFs; animated GIFs are gated by `allow-animation-loss` (GraphicsMagick's WebP encoder only writes a single frame). Previously animated GIFs produced GIF bytes in the .webp destination.
 - **Vips (extension)** supports GIF: static GIFs convert; animated GIFs are loaded with all pages (`n=-1`, libvips >= 8.8) and preserved, with the same static-output post-check gate.
 - **Ewww (cloud)** supports GIF: static and animated GIFs convert via the EWWW API (`webp=1`, paid key), animation preserved (verified manually with a real key), with an ANIM post-check gate.
-- **All converters**: GIFs whose frames are all identical (conservative byte-identity check in `GifInfo::allFramesIdentical()`; disposal restricted to 0/1; delays ignored) are accepted as static WebP without `allow-animation-loss` — the static result is visually equivalent.
+- **All converters**: GIFs whose frames are all identical (conservative byte-identity check in `GifInfo::allFramesIdentical()`; disposal restricted to 0/1; delays ignored) are accepted as static WebP without `allow-animation-loss` — the static result is visually equivalent. `allFramesIdentical()` guards `hash_init`/`hash_update`/`hash_final` with `function_exists()` (a host could block them via `disable_functions`) and reports "not identical" in that case.
+- **Wpc (cloud)** rejects GIF outright: the cloud service is built on webp-convert and no released version of it supports GIF yet, so sending one would fail remotely. The gate sits in `Wpc::checkConvertability()` so the Stack falls through to another converter; it should be removed once the service adds GIF support (tracked in rosell-dk/webp-convert-cloud-service#16).
 - Every other converter still rejects GIF (most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. Wpc (cloud): verify capability; support static GIF where possible, gate animated otherwise.
-3. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
-4. Port to `image-convert` (adapted, with its own tests).
+1. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
+2. Port to `image-convert` (adapted, with its own tests).
 
 ## Open questions
 
@@ -279,4 +279,6 @@
 | `0962d1d` | Add GIF support to the Gmagick converter |
 | `80ea6d6` | Add GIF support to the Vips converter |
 | `ade570b` | Add GIF support to the Ewww converter |
-| — (uncommitted) | Accept identical-frame GIFs as static WebP (GifInfo::allFramesIdentical() heuristic; gates + post-checks in all converters) |
+| `919426c` | Accept identical-frame GIFs as static WebP (GifInfo::allFramesIdentical() heuristic; gates + post-checks in all converters) |
+| — (uncommitted) | Guard hash_* functions in GifInfo::allFramesIdentical() against disable_functions hosts (report "not identical") |
+| — (uncommitted) | Reject GIF in the Wpc converter until the cloud service supports it (rosell-dk/webp-convert-cloud-service#16) |

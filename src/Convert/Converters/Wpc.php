@@ -619,15 +619,31 @@ class Wpc extends AbstractConverter
         $this->checkOperationalityForCurlTrait();
     }
 
-    /*
+    /**
+     * Check convertability of Wpc converter.
+     *
+     * GIF is rejected outright: the WPC cloud service is itself built on
+     * webp-convert, and no released version of it supports GIF yet -
+     * sending one would only fail on the remote end (or worse, lose the
+     * animation silently). Rejecting here lets the Stack fall through to
+     * the next converter instead. Remove this gate once the cloud service
+     * adds GIF support (see rosell-dk/webp-convert-cloud-service).
+     *
+     * @throws ConversionFailedException  if the source is a GIF, or if the file
+     *                                    exceeds the upload limits (cloud trait)
+     */
     public function checkConvertability()
     {
-        // check upload limits
         $this->checkConvertabilityCloudConverterTrait();
 
-        // TODO: some from below can be moved up here
+        if ($this->getMimeTypeOfSource() == 'image/gif') {
+            throw new ConversionFailedException(
+                'Wpc does not support converting GIF images yet. ' .
+                'The WPC cloud service is built on webp-convert, and current releases of the service ' .
+                'do not support GIF. Use another converter for GIF images.'
+            );
+        }
     }
-    */
 
     private function createOptionsToSend()
     {
