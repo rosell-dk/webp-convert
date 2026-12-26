@@ -1,0 +1,45 @@
+FROM php:8.4-cli
+
+# Like the main Dockerfile, but with the Gmagick extension instead of Imagick:
+# the two extensions cannot be loaded in the same process ("Cannot load module
+# imagick because conflicting module gmagick is already loaded"), so Gmagick
+# converter tests need their own image/service (test-gmagick).
+
+# System dependencies til image processing + composer tools
+RUN apt-get update && apt-get install -y \
+    git \
+    unzip \
+    pkg-config \
+    libonig-dev \
+    libpng-dev \
+    libjpeg-dev \
+    libfreetype6-dev \
+    libzip-dev \
+    libwebp-dev \
+    libvips-dev \
+    libgraphicsmagick1-dev \
+    imagemagick \
+    graphicsmagick \
+    ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
+
+# PHP extensions (matcher din CI så tæt som muligt)
+RUN docker-php-ext-configure gd \
+    --with-freetype \
+    --with-jpeg \
+    --with-webp \
+  && docker-php-ext-install \
+    gd \
+    exif \
+    mbstring \
+    fileinfo \
+    zip
+
+# Gmagick (fra PECL - 2.0.6RC1 is the first release supporting PHP 8.4)
+RUN pecl install channel://pecl.php.net/gmagick-2.0.6RC1 \
+ && docker-php-ext-enable gmagick
+
+# Composer (direkte i image)
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /app
