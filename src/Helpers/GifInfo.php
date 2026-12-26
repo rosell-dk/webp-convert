@@ -191,6 +191,14 @@ class GifInfo
      */
     public static function allFramesIdentical($filePath)
     {
+        // The hash extension is bundled with PHP and enabled by default, but
+        // hash_init/hash_update/hash_final can be blocked via disable_functions
+        // on some hosts. Without them, identity cannot be established - report
+        // "not identical" (the safe side) rather than failing fatally.
+        if (!function_exists('hash_init') || !function_exists('hash_update') || !function_exists('hash_final')) {
+            return false;
+        }
+
         PathChecker::checkAbsolutePathAndExists($filePath, 'GIF');
 
         $handle = @fopen($filePath, 'rb');
