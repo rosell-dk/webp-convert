@@ -96,6 +96,9 @@ trait OptionsTrait
                     'allow the conversion to continue and produce a static WebP (first frame) instead of failing, ' .
                     'and log a warning. Converters always try to preserve the animation first - this option only ' .
                     'accepts the loss when preservation is not possible. ' .
+                    'When using the converter stack, a first pass is made with preservation required for every ' .
+                    'converter, and animation loss is only accepted on a second pass if no converter in the stack ' .
+                    'could preserve the animation. ' .
                     'Leave disabled (the default) to fail such conversions, so another converter can be tried. ' .
                     'Only relevant for GIF sources',
                 'default' => false,
