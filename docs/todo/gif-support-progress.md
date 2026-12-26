@@ -170,7 +170,7 @@
   - animated GIF without the option throws mentioning `allow-animation-loss`, writes no destination.
   - animated GIF with the option converts to a static first-frame WebP (valid RIFF) and logs the warning.
 
-### 11. Vips extension GIF support — *uncommitted, awaiting review*
+### 11. Vips extension GIF support — commit `80ea6d6`
 
 - Reality check first: this converter uses the old php-vips C extension (`vips_*` functions; PECL vips 1.0.13, deprecated upstream in favour of the FFI-based jcupitt/vips 2.x, which this converter does not use). The extension still builds on PHP 8.4 (verified) and is now installed in the Docker test image, so the converter tests really run there.
 - Spike-verified (libvips 8.16.1): animated WebP read/write exists since libvips 8.8, but **loaders load only the first page by default** — the converter passed no loader options, so animated GIFs silently became static first frames. Loading with `n=-1` (all pages as a tall strip with loop/delay metadata) preserves animation, loop count and delays (verified, incl. finite loop counts). The saver additionally requires libwebp with libwebpmux at libvips build time, like ImageMagick.
@@ -182,6 +182,17 @@
   - animated GIF preserves animation (`ANIM` chunk, loop count 0 preserved) for lossy/lossless/auto.
   - animated GIF with `allow-animation-loss=true` still preserves animation on a capable build (option only accepts loss when preservation fails).
   - animated GIF with identical frames (collapsed to static by the encoder) with `allow-animation-loss=true` accepts the static first frame with a warning.
+
+### 12. Ewww cloud converter GIF support — *uncommitted, awaiting review*
+
+- Docs + manual test with the maintainer's API key (`WEBPCONVERT_EWWW_API_KEY`, status "great"): EWWW's `/v2/` endpoint with `webp=1` converts GIFs (paid API per EWWW docs; plugin changelog: GIF-to-WebP via API since 5.5.0/2020) and **preserves animation** — verified: animated-two-colors.gif -> VP8X ANIM loop=0, 2x100ms ANMF (lossless, as EWWW docs note for GIF conversion); static GIF -> static VP8L.
+- So no conversion-path changes were needed; what was missing is the safety net (a static result for an animated GIF would previously be accepted silently — e.g. GIFs whose frames are all identical collapse in the encoder):
+  - Post-check after writing the response: animated GIF source + static result -> fail this converter (destination unlinked) with a message naming the paid-API/animation expectation and the identical-frames caveat, or log a warning and keep the static result when `allow-animation-loss=true`.
+  - `checkConvertability()` remains the CloudConverterTrait file-size checks (the commented-out override in the class would duplicate them).
+- Tests added to `tests/Convert/Converters/EwwwTest.php` (skip when no key is configured or the key is not operational; each conversion consumes API credits — verified red before for the identical-frames gate tests, green after):
+  - static GIF converts to a static WebP.
+  - animated GIF preserves animation (`ANIM` chunk, loop count 0 preserved).
+  - animated GIF with identical frames throws mentioning `allow-animation-loss` by default (no destination written), and converts to an accepted static WebP with a warning when animation loss is allowed.
 
 ## Verification so far
 
@@ -206,6 +217,7 @@
 | `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (13 tests, incl. 5 new getLoopCount tests) |
 | `docker compose run --rm test-gmagick php vendor/bin/phpunit tests/Convert/Converters/GmagickTest.php` | OK (4 tests, incl. 3 new GIF tests; separate image without imagick, which conflicts with gmagick) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` | OK (14 tests, incl. 6 new GIF tests; php-vips C extension now in the test image) |
+| `php vendor/bin/phpunit tests/Convert/Converters/EwwwTest.php` (with `WEBPCONVERT_EWWW_API_KEY` set) | OK (10 tests, incl. 4 new GIF tests that skip when no key is configured) |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
@@ -218,12 +230,13 @@
 - **FFMpeg (CLI)** supports GIF: static GIFs convert; animated GIFs get `-c:v libwebp_anim` and are preserved (verified on ffmpeg 7.1.6), with the same static-output post-check gate.
 - **Gmagick (extension)** supports static GIFs; animated GIFs are gated by `allow-animation-loss` (GraphicsMagick's WebP encoder only writes a single frame). Previously animated GIFs produced GIF bytes in the .webp destination.
 - **Vips (extension)** supports GIF: static GIFs convert; animated GIFs are loaded with all pages (`n=-1`, libvips >= 8.8) and preserved, with the same static-output post-check gate.
-- Every other converter still rejects GIF (some via mime checks that need updating, most simply don't handle it).
+- **Ewww (cloud)** supports GIF: static and animated GIFs convert via the EWWW API (`webp=1`, paid key), animation preserved (verified manually with a real key), with an ANIM post-check gate.
+- Every other converter still rejects GIF (most simply don't handle it).
 - Animated detection is based on image-descriptor count (>1 = animated), even if the GIF would only play once (no loop extension). This is intentional/safe-side for animation-loss detection.
 
 ## Remaining work (planned order)
 
-1. Ewww / Wpc (cloud): verify capability; support static GIF where possible, gate animated otherwise.
+1. Wpc (cloud): verify capability; support static GIF where possible, gate animated otherwise.
 3. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
 4. Port to `image-convert` (adapted, with its own tests).
 
@@ -255,4 +268,5 @@
 | `41931ef` | Name ImageMagick animated WebP prerequisites in failure messages |
 | `1086317` | Name Imagick animated WebP prerequisites in failure messages |
 | `0962d1d` | Add GIF support to the Gmagick converter |
-| — (uncommitted) | Vips extension GIF support (load all pages n=-1 for animated GIFs + animated post-check with version-dependent message; php-vips C extension in Docker test image) |
+| `80ea6d6` | Add GIF support to the Vips converter |
+| — (uncommitted) | Ewww cloud GIF support (service already preserves animation; ANIM post-check gate; real-key tests that skip without a key) |
