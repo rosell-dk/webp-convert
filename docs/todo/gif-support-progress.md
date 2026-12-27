@@ -222,6 +222,12 @@
 - Regression test added to `VipsTest` (verified red before the fix — `supportsMixedEncoding()` returned true): with `vips_version` pretended missing, asserts `supportsMixedEncoding()` and `isMixedEncodingActive()` are false and webpsave params have no `mixed`/`kmin`/`kmax`. Added `VipsExposer::isMixedEncodingActive()` to call the protected trait method.
 - Verification: `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` -> OK (16 tests, 61 assertions, including actual mixed encoding on libvips >= 8.13); PHP 5.6 syntax lint clean on changed files; phpcs clean for `Vips.php`.
 
+### 17. Review follow-up: Imagick non-GIF multi-frame gating - *uncommitted*
+
+- Extracted the multi-frame branch decision into `Imagick::isMultiFrameGifSource()` and gated it on `getMimeTypeOfSource() === 'image/gif'` as well as `$numberOfImages > 1`. Non-GIF multi-frame sources (e.g. APNG PNG) return to the previous single-image `getImageBlob()` path, while multi-frame GIFs keep animation preservation and the post-check. Using the MIME type rather than `GifInfo::isAnimated()` keeps malformed multi-frame GIFs on the animation-loss gate instead of silently falling through to a static conversion.
+- Regression test added (verified red before the fix — PNG with 2 images returned true): `ImagickExposer` exposes `isMultiFrameGifSource()`, and `ImagickTest::testMultiFrameGifSourceClassification` asserts false for multi-image PNG and 1-image GIF, true for multi-image GIF.
+- Verification: `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/ImagickTest.php` -> OK (9 tests, 38 assertions); phpcs clean for `Imagick.php`; PHP 5.6 syntax lint clean on changed files.
+
 ## Verification so far
 
 | Check | Result |
@@ -249,6 +255,7 @@
 | `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (20 tests, incl. 7 new allFramesIdentical tests; identical-acceptance tests also green in Gd/GraphicsMagick/Gmagick/Imagick/ImageMagick/FFMpeg/Vips/Ewww suites) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (30 tests, 34 assertions; malformed NETSCAPE loop regression + 9 additional GifInfo edge/error tests) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` | OK (16 tests, 61 assertions; unknown-version mixed-encoding regression test) |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/ImagickTest.php` | OK (9 tests, 38 assertions; non-GIF multi-frame gating regression test) |
 | `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (20 tests, incl. 7 new allFramesIdentical tests; identical-acceptance tests also green in Gd/GraphicsMagick/Gmagick/Imagick/ImageMagick/FFMpeg/Vips/Ewww suites) |
 | `phpcs src/Helpers/GifInfo.php tests/Helpers/GifInfoTest.php` | Clean |
 | `phpcs src/Convert/Converters/Vips.php` | Clean |
@@ -326,4 +333,5 @@ Notes for when a converter based on the modern `jcupitt/vips` 2.x (FFI) library 
 | `d6190dd` | Audit Imagick extension + FFMpeg for mixed/kmin/kmax/min_size: both unsupported (Imagick shares the IM coder; FFmpeg libwebp_anim exposes only lossless/preset/cr_threshold/cr_size/quality) — documented in-code (Imagick.php) and in gif-support.md audit notes |
 | — (uncommitted) | kmin/kmax defaults owned by webp-convert (encoding-dependent, mirroring libwebp: lossless 9/17, lossy/mixed 3/5) via EncodingAutoTrait helpers, instead of converter-native defaults — consistent keyframe policy across cwebp/vips; kmax special values smoothed to one webp-convert semantics (0 = keyframe insertion disabled, 1 = every frame keyframe, in both gif2webp and libvips/libwebp — libvips' doc text saying otherwise is stale) |
 | `11003d7` | Fix malformed NETSCAPE loop parsing and clean up CI |
-| — (uncommitted) | Review follow-up: Vips unknown-version mixed-encoding fallback (return false so encoding=auto uses two-pass selection) + regression test |
+| `414f46f` | Disable mixed encoding when libvips version is unknown |
+| — (uncommitted) | Review follow-up: Imagick multi-frame preservation gated to GIF sources (non-GIF multi-frame sources keep single-image path) + regression test |

@@ -129,6 +129,23 @@ Fix direction:
 
 ### 5. Imagick multi-frame path also applies to non-GIF sources
 
+**Status: resolved in working tree**
+
+- Extracted `Imagick::isMultiFrameGifSource()` and gated the animation path
+  on both `$numberOfImages > 1` and `getMimeTypeOfSource() === 'image/gif'`.
+  Multi-frame non-GIF sources take the previous single-image `getImageBlob()`
+  path again.
+- The gate uses the source MIME type rather than `isAnimatedGifSource()`, so
+  a malformed multi-frame GIF that `GifInfo` cannot inspect still goes through
+  the animation-preservation/post-check path instead of silently dropping
+  animation.
+- Added `ImagickExposer` and a regression test (verified red before the fix):
+  PNG with multiple images returns false; GIF returns true only with more than
+  one image. `ImagickTest` passes (9 tests, 38 assertions); phpcs and PHP 5.6
+  syntax lint are clean for the changed files.
+
+Original findings:
+
 File: `src/Convert/Converters/Imagick.php` (around lines 228-233, 253)
 
 The condition is only `$numberOfImages > 1`, while the comments and surrounding

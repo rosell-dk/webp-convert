@@ -4,6 +4,7 @@ namespace WebPConvert\Tests\Convert\Converters;
 
 use WebPConvert\Convert\Converters\Imagick;
 use WebPConvert\Loggers\BufferLogger;
+use WebPConvert\Tests\Convert\Exposers\ImagickExposer;
 
 use PHPUnit\Framework\TestCase;
 
@@ -84,6 +85,25 @@ class ImagickTest extends TestCase
         // ANIM chunk data: background color (4 bytes), then loop count (uint16 LE)
         $loop = unpack('v', substr($webp, $pos + 12, 2));
         return $loop[1];
+    }
+
+    public function testMultiFrameGifSourceClassification()
+    {
+        $pngSource = self::$imageDir . 'test.png';
+        $pngExposer = new ImagickExposer(new Imagick(
+            $pngSource,
+            $pngSource . '.' . uniqid('', true) . '.webp'
+        ));
+        $this->assertFalse($pngExposer->isMultiFrameGifSource(1));
+        $this->assertFalse($pngExposer->isMultiFrameGifSource(2));
+
+        $gifSource = self::$imageDir . 'animated-two-colors.gif';
+        $gifExposer = new ImagickExposer(new Imagick(
+            $gifSource,
+            $gifSource . '.' . uniqid('', true) . '.webp'
+        ));
+        $this->assertFalse($gifExposer->isMultiFrameGifSource(1));
+        $this->assertTrue($gifExposer->isMultiFrameGifSource(2));
     }
 
     public function testConvertStaticGif()

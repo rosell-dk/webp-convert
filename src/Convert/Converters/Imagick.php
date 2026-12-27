@@ -92,6 +92,19 @@ class Imagick extends AbstractConverter
     }
 
     /**
+     * Whether the loaded source should take the animated-GIF preservation path.
+     * Other multi-frame sources (for example APNG PNGs) must keep the previous
+     * single-image behaviour.
+     *
+     * @param  int  $numberOfImages  Value of Imagick::getNumberImages()
+     * @return boolean
+     */
+    private function isMultiFrameGifSource($numberOfImages)
+    {
+        return ($numberOfImages > 1) && ($this->getMimeTypeOfSource() === 'image/gif');
+    }
+
+    /**
      * Apply the WebP options to a single image (or frame) of the Imagick object.
      *
      * @param  \Imagick  $image         The image/frame to apply options to
@@ -226,8 +239,8 @@ class Imagick extends AbstractConverter
         $this->logLn('Imagic extension version: ' . $extVersion);
 
         $numberOfImages = $im->getNumberImages();
-        if ($numberOfImages > 1) {
-            // Multi-frame source (ie an animated GIF). getImageBlob() would only
+        if ($this->isMultiFrameGifSource($numberOfImages)) {
+            // Multi-frame GIF source (animated GIF). getImageBlob() would only
             // output the first frame, silently losing the animation - so coalesce
             // the frames and write them all out as an animated WebP instead
             $this->logLn('Source contains ' . $numberOfImages . ' frames - converting with animation preserved');
