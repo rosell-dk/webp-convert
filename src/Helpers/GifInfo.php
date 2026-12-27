@@ -353,6 +353,9 @@ class GifInfo
         }
 
         $size = ord(self::readBytes($handle, 1, 'sub-block size'));
+        if ($size === 0) {
+            return null;
+        }
         if ($size !== 3) {
             self::skipBytes($handle, $size);
             self::skipSubBlocks($handle);

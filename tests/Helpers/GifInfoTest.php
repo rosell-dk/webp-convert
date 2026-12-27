@@ -19,6 +19,24 @@ class GifInfoTest extends TestCase
         return realpath(__DIR__ . '/../images');
     }
 
+    private static function minimalGif()
+    {
+        // GIF89a header + 1x1 logical screen descriptor, no global color table
+        return 'GIF89a' . "\x01\x00\x01\x00\x00\x00\x00";
+    }
+
+    private static function netscapeApplicationExtension($subBlocks)
+    {
+        return "\x21\xFF\x0BNETSCAPE2.0" . $subBlocks;
+    }
+
+    private static function createTempGif($bytes)
+    {
+        $file = tempnam(sys_get_temp_dir(), 'wpc-gif');
+        file_put_contents($file, $bytes);
+        return $file;
+    }
+
     public function testStaticGifIsNotAnimated()
     {
         $this->assertFalse(GifInfo::isAnimated(self::imageDir() . '/test.gif'));
@@ -111,6 +129,117 @@ class GifInfoTest extends TestCase
         GifInfo::getLoopCount(self::imageDir() . '/i-dont-exist.gif');
     }
 
+    public function testGetLoopCountReturnsNullWhenNetscapeLoopSubBlockIsEmpty()
+    {
+        $file = self::createTempGif(
+            self::minimalGif()
+            . self::netscapeApplicationExtension("\x00")
+            . "\x3B"
+        );
+
+        try {
+            $this->assertNull(GifInfo::getLoopCount($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountReturnsNullWhenNetscapeLoopSubBlockHasWrongSize()
+    {
+        $file = self::createTempGif(
+            self::minimalGif()
+            . self::netscapeApplicationExtension("\x02\x01\x02\x00")
+            . "\x3B"
+        );
+
+        try {
+            $this->assertNull(GifInfo::getLoopCount($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountReturnsNullWhenNetscapeLoopMarkerIsNotOne()
+    {
+        $file = self::createTempGif(
+            self::minimalGif()
+            . self::netscapeApplicationExtension("\x03\x02\x05\x00\x00")
+            . "\x3B"
+        );
+
+        try {
+            $this->assertNull(GifInfo::getLoopCount($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountReadsFiniteLoopCount()
+    {
+        $file = self::createTempGif(
+            self::minimalGif()
+            . self::netscapeApplicationExtension("\x03\x01\x2C\x01\x00")
+            . "\x3B"
+        );
+
+        try {
+            $this->assertSame(300, GifInfo::getLoopCount($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountSkipsOtherApplicationExtensions()
+    {
+        $file = self::createTempGif(
+            self::minimalGif()
+            . "\x21\xFF\x0BXMP DataXMP\x04ABCD\x00"
+            . self::netscapeApplicationExtension("\x03\x01\x05\x00\x00")
+            . "\x3B"
+        );
+
+        try {
+            $this->assertSame(5, GifInfo::getLoopCount($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountSkipsEmptyApplicationExtension()
+    {
+        $file = self::createTempGif(self::minimalGif() . "\x21\xFF\x00\x3B");
+
+        try {
+            $this->assertNull(GifInfo::getLoopCount($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountThrowsForTruncatedGif()
+    {
+        $file = self::createTempGif(self::minimalGif());
+
+        try {
+            $this->expectException(InvalidInputException::class);
+            GifInfo::getLoopCount($file);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testGetLoopCountThrowsForUnknownBlockIntroducer()
+    {
+        $file = self::createTempGif(self::minimalGif() . "\x99");
+
+        try {
+            $this->expectException(InvalidInputException::class);
+            GifInfo::getLoopCount($file);
+        } finally {
+            @unlink($file);
+        }
+    }
+
     public function testAllFramesIdenticalReturnsTrueForIdenticalFrames()
     {
         $this->assertTrue(GifInfo::allFramesIdentical(self::imageDir() . '/animated.gif'));
@@ -151,6 +280,30 @@ class GifInfoTest extends TestCase
     public function testAllFramesIdenticalReturnsFalseForNonGif()
     {
         $this->assertFalse(GifInfo::allFramesIdentical(self::imageDir() . '/test.jpg'));
+    }
+
+    public function testAllFramesIdenticalThrowsForTruncatedGif()
+    {
+        $file = self::createTempGif(self::minimalGif());
+
+        try {
+            $this->expectException(InvalidInputException::class);
+            GifInfo::allFramesIdentical($file);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testAllFramesIdenticalThrowsForUnknownBlockIntroducer()
+    {
+        $file = self::createTempGif(self::minimalGif() . "\x99");
+
+        try {
+            $this->expectException(InvalidInputException::class);
+            GifInfo::allFramesIdentical($file);
+        } finally {
+            @unlink($file);
+        }
     }
 
     public function testAllFramesIdenticalMissingFileThrows()

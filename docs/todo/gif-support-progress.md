@@ -201,6 +201,21 @@
 - Note the default Stack already accepted such files via Cwebp/gif2webp (which collapses identical frames and has no gate); this closes the explicit-converter and no-cwebp paths.
 - Tests: `GifInfoTest` (+7: identical true incl. different-delays, distinct/single/disposal/non-GIF false, missing throws); Gd gate tests switched to the distinct-frame fixture (they previously used the identical-frame `animated.gif`, which now legitimately passes the gate) plus identical-acceptance tests in the Gd, GraphicsMagick, Gmagick, Imagick, ImageMagick, FFMpeg, Vips and Ewww suites (Ewww/Vips identical tests updated from throw/warn expectations to acceptance).
 
+### 14. Review follow-up: CI workflow cleanup - *uncommitted*
+
+- `.github/workflows/ci.yml`: restored the PHP matrix to `[7.4, 8.5]` (OS `ubuntu-26.04`, `windows-2025` and original excludes), removed the temporary `test ci on 7.2` changes (including the PHP 7.2 `php-cs-fixer` removal) and removed `gmagick` from the shared `setup-php` extension list because it conflicts with `imagick` (confirmed in CI logs: `Cannot load module 'imagick' because conflicting module 'gmagick' is already loaded` on Linux, with Imagick tests skipped; gmagick install failed on Windows).
+- Gmagick coverage remains in the Docker `test-gmagick` service; a dedicated CI job can be added separately if wanted.
+- Kept the new install steps and all three new Verify steps (ffmpeg/WebP, ImageMagick/WebP, vips extension).
+
+### 15. Review follow-up: GifInfo malformed NETSCAPE loop fix + tests - *uncommitted*
+
+- Fixed `GifInfo::readNetscapeLoopCount()`: when the NETSCAPE2.0 loop sub-block size is `0`, that zero byte is already the extension's terminator. Previously the code then called `skipSubBlocks()`, which consumed the following GIF block as a sub-block and threw `Malformed GIF: unexpected end of file while reading sub-block size` for a structurally terminated GIF. It now returns `null` immediately when the sub-block size is `0`.
+- Regression test written first and confirmed red (`testGetLoopCountReturnsNullWhenNetscapeLoopSubBlockIsEmpty` failed with the exception above), then green after the fix.
+- Added 10 new tests to `GifInfoTest` (20 -> 30):
+  - `getLoopCount`: empty NETSCAPE loop sub-block (regression), wrong-sized loop sub-block, loop marker other than 1, finite loop count (300, little-endian), skipping other application extensions before a following loop extension, empty application extension, truncated GIF, unknown block introducer.
+  - `allFramesIdentical`: truncated GIF and unknown block introducer error paths.
+- Verification: `docker compose run --rm test php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` -> OK (30 tests, 34 assertions); `phpcs` clean on changed source/test files; PHP 5.6 syntax lint clean for both files.
+
 ## Verification so far
 
 | Check | Result |
@@ -226,6 +241,9 @@
 | `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` | OK (14 tests, incl. 6 new GIF tests; php-vips C extension now in the test image) |
 | `php vendor/bin/phpunit tests/Convert/Converters/EwwwTest.php` (with `WEBPCONVERT_EWWW_API_KEY` set) | OK (10 tests, incl. 4 new GIF tests that skip when no key is configured) |
 | `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (20 tests, incl. 7 new allFramesIdentical tests; identical-acceptance tests also green in Gd/GraphicsMagick/Gmagick/Imagick/ImageMagick/FFMpeg/Vips/Ewww suites) |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (30 tests, 34 assertions; malformed NETSCAPE loop regression + 9 additional GifInfo edge/error tests) |
+| `phpcs src/Helpers/GifInfo.php tests/Helpers/GifInfoTest.php` | Clean |
+| PHP 5.6 syntax lint (`src/Helpers/GifInfo.php`, `tests/Helpers/GifInfoTest.php`) | No syntax errors |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
@@ -298,3 +316,4 @@ Notes for when a converter based on the modern `jcupitt/vips` 2.x (FFI) library 
 | `6b7d8bf` | Drop the general `loop-compatibility` option (obsolete pre-M62 Chrome/old Firefox workaround; makes loop counts wrong for modern browsers, gif2webp-only) — still reachable via `gif2webp-command-line-options` |
 | `d6190dd` | Audit Imagick extension + FFMpeg for mixed/kmin/kmax/min_size: both unsupported (Imagick shares the IM coder; FFmpeg libwebp_anim exposes only lossless/preset/cr_threshold/cr_size/quality) — documented in-code (Imagick.php) and in gif-support.md audit notes |
 | — (uncommitted) | kmin/kmax defaults owned by webp-convert (encoding-dependent, mirroring libwebp: lossless 9/17, lossy/mixed 3/5) via EncodingAutoTrait helpers, instead of converter-native defaults — consistent keyframe policy across cwebp/vips; kmax special values smoothed to one webp-convert semantics (0 = keyframe insertion disabled, 1 = every frame keyframe, in both gif2webp and libvips/libwebp — libvips' doc text saying otherwise is stale) |
+| — (uncommitted) | Review follow-up: CI workflow cleanup (restore PHP 7.4/8.5 matrix, resolve gmagick/imagick extension conflict, keep three Verify steps); fix malformed empty NETSCAPE loop sub-block in GifInfo and expand GifInfoTest to 30 tests |

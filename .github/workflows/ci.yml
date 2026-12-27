@@ -17,7 +17,12 @@ jobs:
       fail-fast: true
       matrix:
         os: [ubuntu-26.04, windows-2025]
-        php: [7.2]
+        php: [7.4, 8.5]
+        exclude:  # phpunit is malfunctioning on Windows / PHP 5.6 and 7.2, so disable those tests
+            - os: windows-2022
+              php: 5.6
+            - os: windows-2022
+              php: 7.2
 
     steps:
     - name: Checkout
@@ -28,7 +33,7 @@ jobs:
       with:
         php-version: ${{ matrix.php }}
         coverage: none
-        extensions: exif, mbstring, fileinfo, gd, vips, gmagick, imagick
+        extensions: exif, mbstring, fileinfo, gd, vips, imagick  # gmagick conflicts with imagick
 
     - name: Install ffmpeg and imagemagick (Linux)
       if: runner.os == 'Linux'
@@ -56,16 +61,13 @@ jobs:
       shell: bash
       run: |
         php -r 'var_dump(extension_loaded("vips"), function_exists("vips_image_new_from_file"));'
-        
+
     - name: Validate composer.json
       run: composer validate --strict
 
     - name: Composer alterations for PHP 7.2
       if: matrix.php == '7.2'
       run: |
-        echo "Removing php-cs-fixer, as it requires PHP 7.4 or higher"
-        composer remove friendsofphp/php-cs-fixer --dev --no-update
-
         echo "Downgrading phpunit to ^8.0, which is the highest version that supports PHP 7.2"
         composer require "phpunit/phpunit:~8.0" --dev --no-update
 
