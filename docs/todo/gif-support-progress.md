@@ -247,8 +247,7 @@
 
 ## Remaining work (planned order)
 
-1. Docs/metadata: `README.md`, `composer.json`, converting introduction, `changelog.md` (`## Upcoming`). (`options.md` updated in step 5.)
-2. Port to `image-convert` (adapted, with its own tests).
+1. Port to `image-convert` (adapted, with its own tests).
 
 ## Open questions
 
@@ -284,4 +283,5 @@
 | — (uncommitted) | Guard hash_* functions in GifInfo::allFramesIdentical() against disable_functions hosts (report "not identical") |
 | `6793a1a` | Guard hash_* functions in GifInfo::allFramesIdentical() against disable_functions hosts |
 | `a102f99` | Reject GIF in the Wpc converter until the cloud service supports it (rosell-dk/webp-convert-cloud-service#16) |
-| — (uncommitted) | Stack: two-pass animated GIF handling (preserve-first pass with allow-animation-loss forced off, loss-accepting second pass only if preservation is unachievable in the whole stack) |
+| `ec05bf4` | Stack: two-pass animated GIF handling (preserve-first pass with allow-animation-loss forced off, loss-accepting second pass only if preservation is unachievable in the whole stack) |
+| — (uncommitted) | Docs/metadata: GIF announcement + support matrix in README, new docs/v2.0/gif-support.md, composer.json description/keywords, changelog ## Upcoming, converting introduction GIF mentions; also rename `encoding-mixed` to `encoding-auto-mixed` (default `true`, only affects `encoding: auto` for GIFs; explicit lossy/lossless never overridden) |

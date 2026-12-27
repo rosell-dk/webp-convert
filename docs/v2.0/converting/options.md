@@ -66,7 +66,7 @@ Type:          string  ("lossy" | "lossless" | "auto")
 Default:       "auto"
 Supported by:  cwebp, vips, ffmpeg, imagick, gmagick, imagemagick, graphicsmagick and gd  (gd supports lossless/auto only on PHP 8.1+ with `IMG_WEBP_LOSSLESS` available; on other GD builds, `auto` falls back to lossy; ewww uses lossless for pngs and lossy for jpegs)
 ```
-Set encoding for the webp. If you choose "auto", webp-convert will convert to both lossy and lossless and pick the smallest result. Read more about this option in the ["lossy/lossless" section in the introduction](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding). For GD builds that cannot encode lossless WebP, an explicit `encoding: "lossless"` request falls back to lossy by default (to preserve pre-2.10.0 behavior) and logs a warning; set `allow-lossy-fallback: false` to fail instead. When converting GIFs with the *cwebp* converter, the *gif2webp* binary is used instead of *cwebp*, and the same values apply (lossless is gif2webp's default, so only *lossy* sets a flag), unless the *encoding-mixed* option is set, which overrides this option for GIFs.<br><br>
+Set encoding for the webp. If you choose "auto", webp-convert will convert to both lossy and lossless and pick the smallest result. Read more about this option in the ["lossy/lossless" section in the introduction](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding). For GD builds that cannot encode lossless WebP, an explicit `encoding: "lossless"` request falls back to lossy by default (to preserve pre-2.10.0 behavior) and logs a warning; set `allow-lossy-fallback: false` to fail instead. When converting GIFs with the *cwebp* converter, the *gif2webp* binary is used instead of *cwebp*, and the same values apply (lossless is gif2webp's default, so only *lossy* sets a flag), For GIFs converted with encoding `auto`, see the *encoding-auto-mixed* option below, which by default makes gif2webp pick lossy/lossless per frame in a single conversion.<br><br>
 
 ### `allow-lossy-fallback`
 ```
@@ -84,13 +84,13 @@ Supported by:  all (only has effect when animation cannot be preserved, see belo
 ```
 Controls what happens when an animated GIF is converted and the animation cannot be preserved — for example with a converter that only supports static images (ie the *gd* converter, which only loads the first frame), or when a particular build ends up writing a static WebP anyway. Converters always try to preserve the animation first; this option only accepts the loss when preservation is not possible. When `false` (the default), the conversion fails for that converter with an error, so another converter can be tried (ie the *cwebp* converter, which preserves animation via *gif2webp*). When `true`, the conversion continues and produces a static WebP containing only the first frame, and a warning is logged. Only relevant when the source is an animated GIF.<br><br>
 
-### `encoding-mixed`
+### `encoding-auto-mixed`
 ```
 Type:          boolean
-Default:       false
+Default:       true
 Supported by:  cwebp (GIF sources only)
 ```
-When converting a GIF with the *cwebp* converter, let *gif2webp* pick lossy or lossless compression for each frame heuristically (the `-mixed` flag), instead of applying the *encoding* option to the whole image. This overrides the *encoding* option, and also disables the *encoding* `auto` two-selection (both lossy and lossless are not converted and compared - a single mixed conversion is made). Only relevant when the source is a GIF. Read more about the flag in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp).<br><br>
+Controls how `encoding: "auto"` is interpreted when converting a GIF with the *cwebp* converter. By default (`true`), *gif2webp* picks lossy or lossless compression for each frame heuristically in a single conversion (the `-mixed` flag), instead of the usual `auto` behaviour of converting to both lossy and lossless and picking the smallest result. Set it to `false` to get the two-pass comparison for GIFs instead. This option only has an effect when `encoding` is `"auto"` — explicit `"lossy"` and `"lossless"` encodings are never affected. Only relevant when the source is a GIF. Read more about the flag in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp).<br><br>
 
 ### `loop-compatibility`
 ```
@@ -276,13 +276,13 @@ $options = [
     'quality' => 80,
     'gif' => [
         'quality' => 70,
-        'encoding-mixed' => true,
+        'encoding-auto-mixed' => false,
         'gif2webp-command-line-options' => '-min_size',
     ],
 ];
 ```
 
-In this example, jpegs and pngs are converted with quality 80, while GIFs are converted with quality 70 in mixed encoding mode, with the extra gif2webp flag `-min_size`.
+In this example, jpegs and pngs are converted with quality 80, while GIFs are converted with quality 70 (with the usual two-pass lossy/lossless comparison when encoding is `auto`, since *encoding-auto-mixed* is disabled here), with the extra gif2webp flag `-min_size`.
 
 ### `command-line-options`
 ```

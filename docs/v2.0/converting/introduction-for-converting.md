@@ -155,32 +155,11 @@ The following excessively high quality jpeg (q=100) weighs 146 kb. Converting it
 
 ![A (too) high quality jpeg](https://raw.githubusercontent.com/rosell-dk/webp-convert/master/docs/v2.0/converting/mouse-q100.jpg)
 
-### PNG og JPEG-specific options.
+### PNG, JPEG and GIF-specific options.
 
-To have options depending on the image type of the source, you can use the `png` and `jpeg` keys.
+To have options depending on the image type of the source, you can use the `png`, `jpeg` and `gif` keys.
 
-The following options mimics the default behaviour (version 2.0 - 2.5):
-
-```php
-$options = [
-    'png' => [
-        'encoding' => 'auto',    /* Try both lossy and lossless and pick smallest */
-        'near-lossless' => 60,   /* The level of near-lossless image preprocessing (when trying lossless) */
-        'quality' => 85,         /* Quality when trying lossy. It is set high because pngs is often selected to ensure high quality */
-        'sharp-yuv' => true,
-    ],
-    'jpeg' => [
-        'encoding' => 'auto',     /* If you are worried about the longer conversion time, you could set it to "lossy" instead (lossy will often be smaller than lossless for jpegs) */
-        'quality' => 'auto',      /* Set to same as jpeg (requires imagick or gmagick extension, not necessarily compiled with webp) */
-        'max-quality' => 80,      /* Only relevant if quality is set to "auto" */
-        'default-quality' => 75,  /* Fallback quality if quality detection isnt working */
-        'sharp-yuv' => true,
-    ]
-];
-```
-PS: From version 2.6 on, you should use the new "auto-limit" option instead of setting quality to "auto".
-
-The following options mimics the default behaviour (version 2.6 and forth):
+The following options mimics the default behaviour:
 
 ```php
 $options = [
@@ -195,11 +174,16 @@ $options = [
         'quality' => 75,          /* Quality when trying lossy. It is set a bit lower for jpeg than png */
         'auto-limit' => true,     /* Prevents using a higher quality than that of the source (requires imagick or gmagick extension, not necessarily compiled with webp) */
         'sharp-yuv' => true,
+    ],
+    'gif' => [
+        'encoding' => 'auto',    /* For GIFs, "auto" uses gif2webp mixed mode by default (see "encoding-auto-mixed") */
+        'quality' => 85,         /* Quality when trying lossy, same default as png */
+        'sharp-yuv' => true,
     ]
 ];
 ```
 
-The *png* and *jpeg* options can hold any other option - also the converter specific options.
+The *png*, *jpeg* and *gif* options can hold any other option - also the converter specific options.
 A use case could for example be to use different converters for png and jpeg:
 
 ```php
@@ -213,24 +197,15 @@ $options = [
 ];
 ```
 
+## GIF images (including animated GIFs)
+
+GIF is accepted as a source alongside JPEG and PNG, and animated GIFs are converted to animated WebP — animation is never lost silently. If no available converter can preserve the animation, the conversion fails by default; set `allow-animation-loss` to `true` to accept a static first frame instead. See [docs/v2.0/gif-support.md](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/gif-support.md) for the full description and the per-converter support matrix.
+
 ## Available options
 
 **All** available options are documented [here](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/options.md).
 
 Here is a quick overview of the few ones discussed here.
-
-### Version 2.0 - 2.5
-
-| Option            | Default (jpeg)     | Default (png)       | Description                                                                        |
-| ----------------- | ------------------ | ------------------- | ---------------------------------------------------------------------------------- |
-| quality           | "auto"             | 85                  | See the "Auto quality" section above. |
-| max-quality       | 85                 | 85                  | Only relevant for jpegs and when quality is set to "auto".                         |
-| default-quality   | 75                 | 85                  |                                                                                    |
-| metadata          | "none"             | "none"              | Valid values: "all", "none", "exif", "icc", "xmp".<br><br>Note: Currently only *cwebp* supports all values. *gd* will always remove all metadata. *ewww*, *imagick* and *gmagick* can either strip all, or keep all (they will keep all, unless metadata is set to *none*)       |
-| encoding          | "auto"             | "auto"              | See the "Auto selecting between lossless/lossy encoding" section above   |
-| jpeg              | -                  | -                   | Array of options which will be merged into the other options when source is a JPEG |
-| png               | -                  | -                   | Array of options which will be merged into the other options when source is a PNG  |
-| skip              | false              | false               | If true, conversion will be skipped (ie for skipping png conversion for some converters) |
 
 ### Version > 2.6
 
@@ -242,6 +217,7 @@ Here is a quick overview of the few ones discussed here.
 | encoding          | "auto"             | "auto"              | See the "Auto selecting between lossless/lossy encoding" section above   |
 | jpeg              | -                  | -                   | Array of options which will be merged into the other options when source is a JPEG |
 | png               | -                  | -                   | Array of options which will be merged into the other options when source is a PNG  |
+| gif               | -                  | -                   | Array of options which will be merged into the other options when source is a GIF (quality defaults to 85, like png) |
 | skip              | false              | false               | If true, conversion will be skipped (ie for skipping png conversion for some converters) |
 
 

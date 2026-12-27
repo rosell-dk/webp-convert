@@ -2,6 +2,10 @@
 
 Releases of webp-convert, newest release first
 
+## Upcoming
+
+- **GIF support is here!** WebP Convert can now convert GIF images, and animated GIFs become animated WebP files with their animation preserved. GIFs are accepted wherever JPEGs and PNGs are, and there is a `gif` option block (like `jpeg`/`png`, quality defaults to 85) plus GIF-specific options for the *cwebp* converter (`encoding-auto-mixed`, `loop-compatibility` and `gif2webp-command-line-options`, using the now-bundled `gif2webp` binary). Animation is never lost silently: if no available converter can preserve it — for example on systems where only the *gd* converter is operational, as *gd* can only produce a static first frame — the conversion fails by default with a clear message, so your code should handle conversion failures when working with animated GIFs; set the new `allow-animation-loss` option to `true` to accept a static first frame in that case instead (the converter stack still tries every converter for preservation first). Most converters preserve animation (*cwebp* via `gif2webp`, *vips*, *imagick*, *imagemagick*, *ffmpeg* with a suitable build, and *ewww*); *gd*, *gmagick* and *graphicsmagick* are static-only, and the *wpc* converter rejects GIF until the cloud service gains support. See the new [GIF support](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/gif-support.md) document and the support matrix in the README (#73).
+
 ## [2.10.4](https://github.com/rosell-dk/webp-convert/releases/tag/2.10.4) (2026-12-23)
 
 - Encoding auto no longer crashes on hosts that disable `getmypid()` (Kinsta does). The function was only used to make the temporary lossy/lossless file names unique, so it is now called only when available, falling back to the uniqueness that `uniqid()` already provides (#375). Thanks to the WebP Express user who reported it on the WordPress support forum (@sergeymirza2md).
