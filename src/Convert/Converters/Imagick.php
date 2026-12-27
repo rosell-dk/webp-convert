@@ -197,6 +197,13 @@ class Imagick extends AbstractConverter
          * - http://www.imagemagick.org/script/webp.php
          * - https://developers.google.com/speed/webp/docs/cwebp
          * - https://stackoverflow.com/questions/37711492/imagemagick-specific-webp-calls-in-php
+         *
+         * Animation options: the "webp:*" setOption() calls above go to the
+         * same ImageMagick WebP coder as the CLI converter, so the situation
+         * is identical there (see the comment in ImageMagick.php): no define
+         * exists for mixed per-frame encoding ("allow_mixed" in libwebp) or
+         * for kmin/kmax (hardcoded in the coder), so those general options
+         * cannot be honored here at present.
          */
 
         $options = $this->options;

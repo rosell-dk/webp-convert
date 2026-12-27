@@ -124,9 +124,13 @@ Notes:
 - Mixed encoding and keyframe intervals ultimately exist in libwebp's
   animation encoder (`WebPAnimEncoderOptions.allow_mixed`, `kmin`, `kmax`);
   whether a converter can use them depends on whether its frontend exposes
-  them. ImageMagick's WebP coder sets only `verbose` and hardcoded
-  `kmin`/`kmax` — see the comment in `ImageMagick.php` for where to re-check
-  upstream periodically.
+  them. ImageMagick's WebP coder (used by both the `imagemagick` CLI and the
+  `imagick` extension) sets only `verbose` and hardcoded `kmin`/`kmax` —
+  see the comments in `ImageMagick.php`/`Imagick.php` for where to re-check
+  upstream periodically. FFmpeg's `libwebp_anim` encoder likewise exposes
+  only `lossless`, `preset`, `cr_threshold`, `cr_size` and `quality`
+  (see `ff_libwebpenc_class` in FFmpeg's `libwebpenc_common.c`) — no mixed,
+  keyframe-interval or min-size options.
 - `min_size` (smallest possible output: keyframe insertion disabled and
   disposal method chosen per frame for size) is not a general option yet;
   with `cwebp` it is available today via `gif2webp-command-line-options`.
