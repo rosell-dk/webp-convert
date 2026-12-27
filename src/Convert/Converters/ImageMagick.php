@@ -149,7 +149,25 @@ class ImageMagick extends AbstractConverter
         // Available webp options for imagemagick are documented here:
         // - https://imagemagick.org/script/webp.php
         // - https://github.com/ImageMagick/ImageMagick/blob/main/coders/webp.c
-
+        //
+        // Animation-specific options - examined 2026-12-27 against coders/webp.c
+        // (WriteAnimatedWEBPImage() and the option parsing in WriteWEBPImage()):
+        // ImageMagick currently exposes NO animation-specific webp defines.
+        // The anim encoder options it sets are only "verbose" (from -verbose)
+        // and kmin/kmax, hardcoded from the uniform frame config
+        // (lossless: kmin 9/kmax 17, lossy: kmin 3/kmax 5). In particular
+        // libwebp's "allow_mixed" (gif2webp -mixed: pick lossy/lossless per
+        // frame) is never set and cannot be enabled via -define, so per-frame
+        // mixed encoding is not achievable through this converter at present.
+        // An upstream feature request for a "webp:allow-mixed" define is planned.
+        //
+        // Periodic re-check: re-read WriteAnimatedWEBPImage() and the
+        // SetBooleanOption/SetIntegerOption list in WriteWEBPImage() in
+        // coders/webp.c - new animation options (mixed, kmin, kmax, ...)
+        // would appear there first. If ImageMagick ever exposes them, the
+        // candidates to wire up here are webp:allow-mixed (for the general
+        // "encoding-auto-mixed" option) and webp:kmin/webp:kmax.
+        //
         // We should perhaps implement low-memory. Its already in cwebp, it
         // could perhaps be promoted to a general option
 

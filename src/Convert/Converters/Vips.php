@@ -46,6 +46,18 @@ class Vips extends AbstractConverter
     }
 
     /**
+     * libvips webpsave gained the "mixed" option (allow both lossy and
+     * lossless encoding for animated output) in libvips 8.13. With an
+     * unknown version, mixed is attempted - if the property turns out to
+     * be unsupported, the webpsave() fallback below strips it and retries.
+     */
+    public function supportsMixedEncoding()
+    {
+        $versionNumber = $this->getLibvipsVersion();
+        return ($versionNumber === 'unknown') || version_compare($versionNumber, '8.13', '>=');
+    }
+
+    /**
      * Check operationality of Vips converter.
      *
      * @throws SystemRequirementsNotMetException  if system requirements are not met
@@ -175,6 +187,14 @@ class Vips extends AbstractConverter
             'strip' => $this->options['metadata'] == 'none',
         ];
 
+        if ($this->isMixedEncodingActive()) {
+            // Single-pass mixed encoding for animated GIFs (encoding=auto):
+            // libvips picks lossy/lossless per frame. "lossless" must be off,
+            // otherwise every frame would be encoded losslessly anyway
+            $options['mixed'] = true;
+            $options['lossless'] = false;
+        }
+
         // Only set the following options if they differ from the default of vipslib
         // This ensures we do not get warning if that property isn't supported
         if ($this->options['smart-subsample'] !== false) {
@@ -253,7 +273,8 @@ class Vips extends AbstractConverter
                     'near_lossless',
                     'smart_subsample',
                     'reduction_effort',
-                    'preset'
+                    'preset',
+                    'mixed'
                 ])) {
                     $nameOfPropertyNotFound = $matches[1];
                 }
@@ -278,6 +299,9 @@ class Vips extends AbstractConverter
                         break;
                     case 'preset':
                         $msg .= ' (It was introduced in vips 8.4)';
+                        break;
+                    case 'mixed':
+                        $msg .= ' (It was introduced in vips 8.13)';
                         break;
                 }
                 $msg .= '. The option is ignored.';

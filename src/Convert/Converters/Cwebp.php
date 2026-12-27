@@ -25,9 +25,7 @@ use WebPConvert\Options\OptionFactory;
 class Cwebp extends AbstractConverter
 {
 
-    use EncodingAutoTrait {
-        runActualConvert as runActualConvertWithEncodingAuto;
-    }
+    use EncodingAutoTrait;
     use ExecTrait;
 
     /** @var LibwebpBinaryLocator|null */
@@ -42,21 +40,13 @@ class Cwebp extends AbstractConverter
     }
 
     /**
-     * With encoding=auto and encoding-auto-mixed set (the default for GIFs),
-     * gif2webp picks lossy/lossless per frame in a single run (-mixed), so the
-     * encoding=auto two-pass selection must not run. Explicit lossy/lossless
-     * encodings are never affected.
+     * gif2webp supports per-frame mixed encoding (-mixed flag), which the
+     * EncodingAutoTrait uses in place of the encoding=auto two-pass selection
+     * for GIF sources (see ::isMixedEncodingActive()).
      */
-    protected function runActualConvert()
+    public function supportsMixedEncoding()
     {
-        if ($this->isGifSource()
-            && $this->options['encoding'] == 'auto'
-            && !empty($this->options['encoding-auto-mixed'])
-        ) {
-            $this->doActualConvert();
-            return;
-        }
-        $this->runActualConvertWithEncodingAuto();
+        return true;
     }
 
     private function isGifSource()
@@ -511,16 +501,12 @@ class Cwebp extends AbstractConverter
         $cmdOptions[] = '-metadata ' . $metadata;
 
         // Encoding. gif2webp encodes losslessly by default, so lossy and mixed
-        // are opt-in flags. Mixed mode only applies to encoding=auto (see
-        // runActualConvert()) - explicit lossy/lossless requests are honoured.
-        $isMixed = ($options['encoding'] == 'auto') && !empty($options['encoding-auto-mixed']);
+        // are opt-in flags. Mixed mode is active only in the single-pass
+        // encoding=auto flow decided by the EncodingAutoTrait - explicit
+        // lossy/lossless requests are honoured.
+        $isMixed = $this->isMixedEncodingActive();
         if ($isMixed) {
             $cmdOptions[] = '-mixed';
-            $this->logLn(
-                'encoding is "auto" and encoding-auto-mixed is set, so gif2webp picks lossy or ' .
-                'lossless per frame heuristically (-mixed)',
-                'italic'
-            );
         } elseif ($options['encoding'] == 'lossless') {
             // Nothing to add - lossless is the gif2webp default
         } else {

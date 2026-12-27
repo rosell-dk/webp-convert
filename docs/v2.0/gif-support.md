@@ -86,9 +86,11 @@ Besides the general options, GIF sources have their own option block, mirroring
 - `gif` — source-specific options for GIFs (e.g. `['gif' => ['quality' => 85]]`).
   Quality defaults to 85, like PNG.
 - `encoding-auto-mixed` (default `true`) — when `encoding` is `auto`, use
-  gif2webp's `-mixed` mode (lossy/lossless chosen per frame in a single run)
-  instead of converting to both and picking the smallest. Only applies to
-  `encoding: auto` for GIF sources converted with `cwebp`; explicit `lossy`
+  per-frame mixed encoding in a single run (gif2webp's `-mixed` mode, or
+  libvips webpsave's `mixed` option with libvips ≥ 8.13) instead of
+  converting to both and picking the smallest. Only applies to
+  `encoding: auto` for GIF sources, and only with converters that support
+  mixed encoding (`cwebp`, and `vips` on recent libvips); explicit `lossy`
   and `lossless` are never affected.
 - `loop-compatibility` — use gif2webp's `-loop_compatibility` flag (loop the
   animation backwards and forwards). Only applies to GIF sources converted

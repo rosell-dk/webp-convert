@@ -162,6 +162,45 @@ class VipsTest extends TestCase
         }
     }
 
+    public function testAnimatedGifWithEncodingAutoUsesMixedEncoding()
+    {
+        $this->skipIfVipsUnavailable();
+
+        // Mixed encoding is only available in libvips >= 8.13. On older builds
+        // encoding=auto runs the usual two-pass selection instead
+        if (function_exists('vips_version')) {
+            $version = vips_version();
+            if (is_string($version) && preg_match('#\d+\.\d+(?:\.\d+)?#', $version, $matches)
+                && version_compare($matches[0], '8.13', '<')
+            ) {
+                $this->markTestSkipped('Mixed encoding requires libvips >= 8.13.');
+            }
+        }
+
+        $source = $this->getImagePath('animated-two-colors.gif');
+        $destination = $source . '.' . uniqid('', true) . '.webp';
+        $bufferLogger = new BufferLogger();
+
+        try {
+            // encoding=auto is the default, and so is encoding-auto-mixed:
+            // a single mixed conversion must run (no two-pass selection),
+            // and the animation must be preserved
+            Vips::convert($source, $destination, ['encoding' => 'auto'], $bufferLogger);
+
+            $webp = file_get_contents($destination);
+            $this->assertNotFalse($webp);
+            $this->assertTrue($this->webpHasChunk($webp, 'ANIM'), 'Resulting WebP is not animated');
+
+            $log = $bufferLogger->getText("\n");
+            $this->assertTrue(strpos($log, 'mixed lossy/lossless encoding per frame') !== false);
+            $this->assertTrue(strpos($log, 'converting to both lossless and lossy') === false);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
     public function animatedGifEncodingProvider()
     {
         return [

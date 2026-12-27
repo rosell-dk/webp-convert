@@ -249,6 +249,14 @@
 
 1. Port to `image-convert` (adapted, with its own tests).
 
+## Future: vips2 converter (jcupitt/vips 2.x, FFI)
+
+Notes for when a converter based on the modern `jcupitt/vips` 2.x (FFI) library is created (probably the next feature after GIF support; see GitHub issue #376):
+
+- Animated GIF support comes from libvips itself: load all pages (`n = -1`, needs libvips ≥ 8.8) and save with `webpsave`; keep the ANIM post-check and identical-frames handling from the `vips` converter.
+- **Mixed encoding is available for free**: libvips' `webpsave` has a `mixed` boolean option (plus `kmin`/`kmax`) since libvips 8.13, and the FFI binding passes operation options through dynamically — so whenever the libvips at runtime is ≥ 8.13, `EncodingAutoTrait::isMixedEncodingActive()` can drive it by implementing `supportsMixedEncoding()` with a version check (exactly like the `vips` converter now does), with no binding-side work.
+- Version detection: the FFI library exposes the libvips version string; gate `supportsMixedEncoding()` on ≥ 8.13 (with the trait falling back to the two-pass selection on older builds).
+
 ## Open questions
 
 - Animated GIF with a static-only converter: settled for Gd as a convertability (`checkConvertability()`) failure via `SystemRequirementsNotMetException`, which `Stack` catches and falls through on. Keep this pattern for other static-only converters unless a case suggests otherwise.
@@ -285,3 +293,4 @@
 | `a102f99` | Reject GIF in the Wpc converter until the cloud service supports it (rosell-dk/webp-convert-cloud-service#16) |
 | `ec05bf4` | Stack: two-pass animated GIF handling (preserve-first pass with allow-animation-loss forced off, loss-accepting second pass only if preservation is unachievable in the whole stack) |
 | — (uncommitted) | Docs/metadata: GIF announcement + support matrix in README, new docs/v2.0/gif-support.md, composer.json description/keywords, changelog ## Upcoming, converting introduction GIF mentions; also rename `encoding-mixed` to `encoding-auto-mixed` (default `true`, only affects `encoding: auto` for GIFs; explicit lossy/lossless never overridden) |
+| — (uncommitted) | Generalize mixed encoding into EncodingAutoTrait (`supportsMixedEncoding()` opt-in, default `false`; Cwebp migrated); add mixed support to Vips converter (libvips ≥ 8.13, two-pass bypass only then); document ImageMagick animation options situation in-code; note vips2 mixed findings in tracking doc Future section |
