@@ -14,6 +14,11 @@ class ImageMagickExposer extends AbstractConverterExposer
         return $this->callPrivateFunction('isImageMagickBinary', null, $candidate);
     }
 
+    public function isUnrelatedWindowsConvert($candidate, $isWindows = null)
+    {
+        return $this->callPrivateFunction('isUnrelatedWindowsConvert', null, $candidate, $isWindows);
+    }
+
     public function getConvertSubCommand($binaryPath)
     {
         return $this->callPrivateFunction('getConvertSubCommand', null, $binaryPath);

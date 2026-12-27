@@ -71,6 +71,18 @@ class JpegQualityDetector
      */
     private static function detectQualityOfJpgUsingImageMagick($filename)
     {
+        return self::detectQualityOfJpgUsingIdentifyCommands($filename, ['magick identify', 'identify']);
+    }
+
+    /**
+     * Try detecting quality by running the given identify commands in order.
+     *
+     * @param  string   $filename          A complete file path to file to be examined
+     * @param  string[] $identifyCommands  Identify commands to try, in order
+     * @return int|null  Quality, or null if it was not possible to detect quality
+     */
+    private static function detectQualityOfJpgUsingIdentifyCommands($filename, $identifyCommands)
+    {
         if (ExecWithFallback::anyAvailable()) {
             // Try Imagick using exec, and routing stderr to stdout (the "2>$1" magic)
             // Note that the format argument is quoted with double quotes. On Windows, the
@@ -81,7 +93,12 @@ class JpegQualityDetector
             // Since ImageMagick 7, the identify functionality is invoked as
             // "magick identify"; standalone "identify" is the legacy v6 name (#377).
             // Try "magick identify" first, then bare "identify".
-            foreach (['magick identify', 'identify'] as $identifyCommand) {
+            foreach ($identifyCommands as $identifyCommand) {
+                // Reset before each attempt: ExecWithFallback::exec() appends to an
+                // existing output array, so lines from a failed attempt would
+                // otherwise leak into the next attempt's count check (#377)
+                $output = null;
+                $returnCode = null;
                 try {
                     ExecWithFallback::exec(
                         $identifyCommand . ' -format "%Q" ' . escapeshellarg($filename) . ' 2>&1',

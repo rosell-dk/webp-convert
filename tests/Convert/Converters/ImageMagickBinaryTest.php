@@ -62,6 +62,28 @@ class ImageMagickBinaryTest extends TestCase
         $this->assertFalse($exposer->isVerifiableAsImageMagick('c:/windows/system32/CONVERT.EXE'));
     }
 
+    public function testUnrelatedWindowsConvertVariantsAreRejected()
+    {
+        $exposer = $this->getExposer();
+
+        // Bare "convert" on Windows resolves to the filesystem tool via PATH
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('convert', true));
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('convert.exe', true));
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('CONVERT.EXE', true));
+
+        // System32 and its 32-bit / WOW64 aliases
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('C:\\Windows\\System32\\convert.exe'));
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('c:/windows/system32/CONVERT.EXE'));
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('C:\\Windows\\SysWOW64\\convert.exe', true));
+        $this->assertTrue($exposer->isUnrelatedWindowsConvert('C:\\Windows\\Sysnative\\convert.exe', true));
+
+        // Legitimate binaries and non-Windows legacy convert remain allowed
+        $this->assertFalse($exposer->isUnrelatedWindowsConvert('C:\\Program Files\\ImageMagick-6.9.13\\convert.exe', true));
+        $this->assertFalse($exposer->isUnrelatedWindowsConvert('magick', true));
+        $this->assertFalse($exposer->isUnrelatedWindowsConvert('convert', false));
+        $this->assertFalse($exposer->isUnrelatedWindowsConvert('/usr/bin/convert', false));
+    }
+
     public function testMagickBinaryNeedsConvertSubCommand()
     {
         // IM7's unified "magick" CLI rejects image settings (eg -strip)

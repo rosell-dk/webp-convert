@@ -79,14 +79,45 @@ class ImageMagick extends AbstractConverter
      */
     private function isImageMagickBinary($candidate)
     {
-        if (preg_match('#[/\\\\]system32[/\\\\]convert\\.exe$#i', $candidate)) {
+        if ($this->isUnrelatedWindowsConvert($candidate)) {
             return false;
         }
         ExecWithFallback::exec($candidate . ' -version 2>&1', $output, $returnCode);
         if ($returnCode != 0) {
             return false;
         }
+        if (!is_array($output)) {
+            return false;
+        }
         return (stripos(implode("\n", $output), 'ImageMagick') !== false);
+    }
+
+    /**
+     * Check whether a candidate is the unrelated Windows filesystem convert tool.
+     *
+     * On Windows, C:\Windows\System32\convert.exe exists on every machine and
+     * must never be executed with converter arguments (#377). Its SysWOW64 and
+     * Sysnative variants are the same tool. A bare "convert" candidate on
+     * Windows resolves to it through PATH and is rejected as well; on other
+     * systems "convert" is the legitimate legacy ImageMagick 6 command.
+     *
+     * @param  string    $candidate  Binary name or path to check
+     * @param  bool|null $isWindows  Optional OS override (mainly for tests)
+     * @return bool
+     */
+    private function isUnrelatedWindowsConvert($candidate, $isWindows = null)
+    {
+        if (is_null($isWindows)) {
+            $isWindows = (stripos(PHP_OS, 'WIN') === 0);
+        }
+        $normalized = str_replace('\\', '/', $candidate);
+        if (preg_match('#(^|/)(system32|syswow64|sysnative)/convert(\\.exe)?$#i', $normalized)) {
+            return true;
+        }
+        if ($isWindows && (strpos($normalized, '/') === false)) {
+            return in_array(strtolower($normalized), ['convert', 'convert.exe'], true);
+        }
+        return false;
     }
 
     /**

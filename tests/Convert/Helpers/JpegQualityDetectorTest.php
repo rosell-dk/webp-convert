@@ -30,6 +30,40 @@ class JpegQualityDetectorTest extends TestCase
     }
 
     /**
+     * Test that a failed identify attempt does not pollute the output array
+     * used by the next attempt. exec() appends to an existing output array, so
+     * reusing $output across attempts used to make the fallback fail (#377).
+     */
+    public function testIdentifyCommandsDoNotAccumulateOutput()
+    {
+        if (!\ExecWithFallback\ExecWithFallback::anyAvailable()) {
+            $this->addToAssertionCount(1);
+            return;
+        }
+
+        $script = tempnam(sys_get_temp_dir(), 'webpconvert-quality-');
+        file_put_contents($script, '<?php echo 85;');
+        try {
+            $command = '"' . PHP_BINARY . '" "' . $script . '"';
+            $method = new \ReflectionMethod(
+                JpegQualityDetector::class,
+                'detectQualityOfJpgUsingIdentifyCommands'
+            );
+            $method->setAccessible(true);
+
+            // The first command fails and emits shell error output; the second
+            // one succeeds and must still be parsed as a single-line 85.
+            $result = $method->invoke(null, self::$imgDir . '/small-q61.jpg', [
+                'definitely_missing_magick_command_377',
+                $command,
+            ]);
+            $this->assertSame(85, $result);
+        } finally {
+            @unlink($script);
+        }
+    }
+
+    /**
      * Test that the output of the identify commands is parsed robustly.
      *
      * On Windows, the command is executed through cmd.exe, which does not strip
