@@ -58,6 +58,9 @@ jobs:
     - name: Composer alterations for PHP 7.2
       if: matrix.php == '7.2'
       run: |
+        echo "Removing php-cs-fixer, as it requires PHP 7.4 or higher"
+        composer remove friendsofphp/php-cs-fixer --dev --no-update
+
         echo "Downgrading phpunit to ^8.0, which is the highest version that supports PHP 7.2"
         composer require "phpunit/phpunit:~8.0" --dev --no-update
 
