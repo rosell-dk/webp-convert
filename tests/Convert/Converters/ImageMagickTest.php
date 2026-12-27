@@ -40,14 +40,15 @@ class ImageMagickTest extends TestCase
             ImageMagick::convert($source, $source . '.webp', $options, $bufferLogger);
 
             $test->addToAssertionCount(1);
+        } catch (ConverterNotOperationalException $e) {
+            // (SystemRequirementsNotMetException is also a ConverterNotOperationalException,
+            // and a ConversionFailedException - so this catch must come first)
+            // this is ok.
+            return;
         } catch (ConversionFailedException $e) {
 
             //$bufferLogger->getText()
             throw $e;
-        } catch (ConverterNotOperationalException $e) {
-            // (SystemRequirementsNotMetException is also a ConverterNotOperationalException)
-            // this is ok.
-            return;
         }
     }
 

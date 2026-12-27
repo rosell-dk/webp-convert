@@ -47,15 +47,16 @@ class FFMpegTest extends TestCase
 
         try {
             FFMpeg::convert($source, $source . '.webp', $options, $bufferLogger);
+        } catch (ConverterNotOperationalException $e) {
+            // (SystemRequirementsNotMetException is also a ConverterNotOperationalException,
+            // and a ConversionFailedException - so this catch must come first)
+            // this is ok.
+            return true;
         } catch (ConversionFailedException $e) {
             // this is not ok
 
             //$bufferLogger->getText()
             throw $e;
-        } catch (ConverterNotOperationalException $e) {
-            // (SystemRequirementsNotMetException is also a ConverterNotOperationalException)
-            // this is ok.
-            return true;
         }
         return true;
     }

@@ -51,14 +51,15 @@ class GraphicsMagickTest extends TestCase
 
         try {
             GraphicsMagick::convert($source, $source . '.webp', $options, $bufferLogger);
+        } catch (ConverterNotOperationalException $e) {
+            // (SystemRequirementsNotMetException is also a ConverterNotOperationalException,
+            // and a ConversionFailedException - so this catch must come first)
+            // this is ok.
+            return true;
         } catch (ConversionFailedException $e) {
 
             //$bufferLogger->getText()
             throw $e;
-        } catch (ConverterNotOperationalException $e) {
-            // (SystemRequirementsNotMetException is also a ConverterNotOperationalException)
-            // this is ok.
-            return true;
         }
         return true;
     }
@@ -198,6 +199,8 @@ class GraphicsMagickTest extends TestCase
     }
 
     public function testWithNice() {
+        $this->skipIfGraphicsMagickUnavailable();
+
         $source = self::getImagePath('test.png');
         $options = [
             'use-nice' => true,
