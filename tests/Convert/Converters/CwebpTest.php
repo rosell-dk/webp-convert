@@ -269,7 +269,9 @@ class CwebpTest extends CompatibleTestCase
         $options = [
             'encoding' => 'auto',
             'encoding-auto-mixed' => true,
-            'loop-compatibility' => true,
+            // (loop-compatibility is not a general option anymore; the
+            // obsolete gif2webp flag remains available via the escape hatch)
+            'gif2webp-command-line-options' => '-loop_compatibility',
             'kmin' => 3,
             'kmax' => 30,
             // These are cwebp-only and must be ignored (with a log line) for gif2webp

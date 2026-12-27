@@ -92,14 +92,6 @@ Supported by:  cwebp, vips (GIF sources only; vips requires libvips >= 8.13)
 ```
 Controls how `encoding: "auto"` is interpreted when converting a GIF. By default (`true`), the converter picks lossy or lossless compression for each frame heuristically in a single conversion (gif2webp's `-mixed` flag, libvips webpsave's `mixed` option), instead of the usual `auto` behaviour of converting to both lossy and lossless and picking the smallest result. Set it to `false` to get the two-pass comparison for GIFs instead. This option only has an effect when `encoding` is `"auto"` — explicit `"lossy"` and `"lossless"` encodings are never affected. Only relevant when the source is a GIF. Read more about the flag in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp).<br><br>
 
-### `loop-compatibility`
-```
-Type:          boolean
-Default:       false
-Supported by:  cwebp (GIF sources only)
-```
-When converting an animated GIF to WebP with the *cwebp* converter, handle the loop information in a compatible fashion for Chrome versions prior to M62 and Firefox (the `-loop_compatibility` flag in *gif2webp*). Only relevant when the source is an animated GIF. Read more about the flag in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp). No other converter supports this option (it is a gif2webp-specific workaround; the libwebp mux API has no equivalent).<br><br>
-
 ### `kmin`
 ```
 Type:          integer (or null)

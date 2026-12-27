@@ -540,11 +540,6 @@ class Cwebp extends AbstractConverter
         // Built-in method option
         $cmdOptions[] = '-m ' . strval($options['method']);
 
-        // Loop compatibility (animated WebPs for old Chrome/Firefox)
-        if (!empty($options['loop-compatibility'])) {
-            $cmdOptions[] = '-loop_compatibility';
-        }
-
         // Keyframe intervals (animated WebPs). Null (the default) leaves
         // gif2webp's encoding-dependent defaults (lossless: 9/17, lossy: 3/5)
         if ($options['kmin'] !== null) {

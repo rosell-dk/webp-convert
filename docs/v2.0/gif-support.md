@@ -92,10 +92,6 @@ Besides the general options, GIF sources have their own option block, mirroring
   `encoding: auto` for GIF sources, and only with converters that support
   mixed encoding (`cwebp`, and `vips` on recent libvips); explicit `lossy`
   and `lossless` are never affected.
-- `loop-compatibility` — use gif2webp's `-loop_compatibility` flag, which
-  handles the loop information compatibly for Chrome versions prior to M62
-  and Firefox. Only applies to GIF sources converted with `cwebp` (it is a
-  gif2webp-specific workaround; no other converter supports it).
 - `kmin` / `kmax` — minimum/maximum number of frames between keyframes
   (independently decodable frames) in the animated WebP. Lower values
   improve decoding/seeking performance at the cost of file size. Default
@@ -120,7 +116,7 @@ Not every converter exposes every animation encoder knob. This audit
 | Mixed per-frame encoding (`encoding-auto-mixed`) | ✅ `-mixed` | ✅ `mixed` (libvips ≥ 8.13) | ❌ no define exists upstream | ❌ not exposed |
 | `kmin` / `kmax` keyframe intervals | ✅ `-kmin` / `-kmax` | ✅ `kmin` / `kmax` (libvips ≥ 8.13) | ❌ hardcoded in the coder (lossless 9/17, lossy 3/5) | ❌ not exposed |
 | Smallest-size mode (`min_size` / minimize size) | ✅ `-min_size` (via `gif2webp-command-line-options`) | ✅ `min_size` option exists in libvips (not yet wired to a general option) | ❌ | ❌ |
-| `loop-compatibility` (old Chrome/Firefox looping) | ✅ `-loop_compatibility` | ❌ | ❌ | ❌ |
+| `loop_compatibility` (pre-M62 Chrome / old Firefox loop handling) | ⚠️ only via `gif2webp-command-line-options` (not a general option — obsolete, see note below) | ❌ | ❌ | ❌ |
 | Loop count & frame delays preserved | ✅ | ✅ (from image metadata) | ✅ | ✅ delays; loop count via the muxer's `-loop` option (we pass the GIF's loop count) |
 
 Notes:
@@ -134,3 +130,8 @@ Notes:
 - `min_size` (smallest possible output: keyframe insertion disabled and
   disposal method chosen per frame for size) is not a general option yet;
   with `cwebp` it is available today via `gif2webp-command-line-options`.
+- gif2webp's `-loop_compatibility` flag (reproducing how Chrome prior to
+  M62 (2017) and old Firefox read WebP loop information) is deliberately
+  *not* a general option: it makes loop counts wrong for every modern
+  browser. It remains available for `cwebp` via
+  `gif2webp-command-line-options` for archaeology-grade edge cases.

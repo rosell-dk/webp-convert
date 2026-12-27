@@ -160,18 +160,6 @@ trait OptionsTrait
                     'advanced' => true,
                 ]
             ]],
-            ['loop-compatibility', 'boolean', [
-                'title' => 'Loop compatibility',
-                'description' =>
-                    'When converting an animated GIF to WebP, handle the loop information in a compatible ' .
-                    'fashion for Chrome versions prior to M62 and Firefox (gif2webp -loop_compatibility). ' .
-                    'Only relevant for animated GIF sources, and only supported by some converters (ie cwebp)',
-                'default' => false,
-                'ui' => [
-                    'component' => 'checkbox',
-                    'advanced' => true,
-                ]
-            ]],
             ['quality', 'int', [
                 'title' => 'Quality (Lossy)',
                 'description' =>
