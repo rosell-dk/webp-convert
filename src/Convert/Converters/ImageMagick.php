@@ -10,6 +10,7 @@ use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Helpers\WebpInfo;
 use WebPConvert\Options\OptionFactory;
 
 //use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\TargetNotFoundException;
@@ -148,7 +149,25 @@ class ImageMagick extends AbstractConverter
         // Available webp options for imagemagick are documented here:
         // - https://imagemagick.org/script/webp.php
         // - https://github.com/ImageMagick/ImageMagick/blob/main/coders/webp.c
-
+        //
+        // Animation-specific options - examined 2026-12-27 against coders/webp.c
+        // (WriteAnimatedWEBPImage() and the option parsing in WriteWEBPImage()):
+        // ImageMagick currently exposes NO animation-specific webp defines.
+        // The anim encoder options it sets are only "verbose" (from -verbose)
+        // and kmin/kmax, hardcoded from the uniform frame config
+        // (lossless: kmin 9/kmax 17, lossy: kmin 3/kmax 5). In particular
+        // libwebp's "allow_mixed" (gif2webp -mixed: pick lossy/lossless per
+        // frame) is never set and cannot be enabled via -define, so per-frame
+        // mixed encoding is not achievable through this converter at present.
+        // An upstream feature request for a "webp:allow-mixed" define is planned.
+        //
+        // Periodic re-check: re-read WriteAnimatedWEBPImage() and the
+        // SetBooleanOption/SetIntegerOption list in WriteWEBPImage() in
+        // coders/webp.c - new animation options (mixed, kmin, kmax, ...)
+        // would appear there first. If ImageMagick ever exposes them, the
+        // candidates to wire up here are webp:allow-mixed (for the general
+        // "encoding-auto-mixed" option) and webp:kmin/webp:kmax.
+        //
         // We should perhaps implement low-memory. Its already in cwebp, it
         // could perhaps be promoted to a general option
 
@@ -233,6 +252,14 @@ class ImageMagick extends AbstractConverter
         $commandArguments[] = '-define webp:method=' . $options['method'];
 
         $commandArguments[] = escapeshellarg($this->source);
+
+        if ($this->isAnimatedGifSource()) {
+            // Composite the GIF frames before writing, so that sub-rectangle
+            // frames and disposal methods result in correct full frames
+            // in the animated WebP
+            $commandArguments[] = '-coalesce';
+        }
+
         $commandArguments[] = escapeshellarg('webp:' . $this->destination);
 
         return implode(' ', $commandArguments);
@@ -271,5 +298,84 @@ class ImageMagick extends AbstractConverter
         if ($returnCode != 0) {
             throw new SystemRequirementsNotMetException('The exec call failed');
         }
+
+        if (($returnCode == 0) && $this->isAnimatedGifSource() &&
+            (!file_exists($this->destination) || !WebpInfo::isAnimated($this->destination))) {
+            // Some ImageMagick builds cannot write animated WebP and produce a
+            // static result instead - or, in old versions (< 7.0.8-68 /
+            // < 6.9.10-85), no destination file at all, writing one file per
+            // frame. Never lose animation silently - fail this converter so
+            // the Stack can fall back
+            $destinationExists = file_exists($this->destination);
+            $prerequisite = $this->getAnimatedWebPSupportRequirement($versionNumber);
+
+            if ($destinationExists && $this->allGifFramesIdentical()) {
+                $this->logLn(
+                    'Note: All frames of the GIF are identical, so the static WebP is visually ' .
+                    'equivalent to the animation - accepting the static result'
+                );
+            } elseif ($destinationExists && !empty($this->options['allow-animation-loss'])) {
+                $this->logLn(
+                    'Warning: ImageMagick did not preserve animation when converting this image to WebP. ' .
+                    'The resulting WebP is static (first frame only). ' .
+                    $prerequisite . '. ' .
+                    'Continuing because allow-animation-loss is true'
+                );
+            } else {
+                if ($destinationExists) {
+                    @unlink($this->destination);
+                    $reason = 'the resulting WebP is static';
+                    $hint = 'If you would prefer converting only the first frame, ' .
+                        'set the allow-animation-loss option to true, or use another converter';
+                } else {
+                    $this->unlinkSceneFiles();
+                    $reason = 'no destination file was created (older ImageMagick versions write ' .
+                        'one file per frame instead of an animated WebP)';
+                    $hint = 'Use another converter, or upgrade ImageMagick';
+                }
+                throw new ConversionFailedException(
+                    'ImageMagick did not preserve animation when converting this image to WebP (' .
+                    $reason . '). ' . $prerequisite . '. ' . $hint
+                );
+            }
+        }
+    }
+
+    /**
+     * Describe the animated WebP prerequisite that this ImageMagick version
+     * or build apparently misses (used in the animation-loss messages).
+     * Depending on the detected version, the likely cause is either an old
+     * ImageMagick (animated WebP writing arrived in 7.0.8-68 / 6.9.10-85),
+     * or a new-enough build compiled without libwebpmux (which only supports
+     * single-frame WebP). With an unknown version, both are mentioned.
+     *
+     * @param  string  $versionNumber  Extracted version number, or 'unknown'
+     * @return string
+     */
+    private function getAnimatedWebPSupportRequirement($versionNumber)
+    {
+        if ($versionNumber === 'unknown') {
+            return 'Preserving animation requires ImageMagick >= 7.0.8-68 (or >= 6.9.10-85) ' .
+                'built with the libwebp and libwebpmux delegate libraries (without libwebpmux, ' .
+                'only single-frame WebP is supported; check with "magick -list format | grep -i webp"). ' .
+                'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+                'WebP even when animated support is present';
+        }
+
+        $versionSupportsAnimatedWebP = version_compare($versionNumber, '7.0.8-68', '>=')
+            || (version_compare($versionNumber, '6.9.10-85', '>=') &&
+                version_compare($versionNumber, '7.0.0', '<'));
+
+        if (!$versionSupportsAnimatedWebP) {
+            return 'This ImageMagick version (' . $versionNumber . ') cannot write animated WebP - ' .
+                'support was added in ImageMagick 7.0.8-68 (or 6.9.10-85+)';
+        }
+
+        return 'This ImageMagick build (' . $versionNumber . ') apparently lacks animated WebP support, ' .
+            'which requires the libwebpmux delegate library (>= 0.5.0) alongside libwebp at build time ' .
+            '(without libwebpmux, only single-frame WebP is supported; ' .
+            'check with "magick -list format | grep -i webp"). ' .
+            'Note that if all frames of the GIF are identical, the encoder may write a static ' .
+            'WebP even when animated support is present';
     }
 }

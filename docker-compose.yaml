@@ -5,3 +5,13 @@ services:
       - .:/app
     working_dir: /app
     command: composer test-no-cov
+  # Gmagick extension tests: imagick and gmagick extensions conflict when
+  # loaded together, so they need a separate image without imagick enabled
+  test-gmagick:
+    build:
+      context: .
+      dockerfile: Dockerfile.gmagick
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: composer test-no-cov

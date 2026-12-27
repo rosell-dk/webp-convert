@@ -8,7 +8,7 @@
 [![Monthly Downloads](http://poser.pugx.org/rosell-dk/webp-convert/d/monthly)](https://packagist.org/packages/rosell-dk/webp-convert)
 [![Dependents](http://poser.pugx.org/rosell-dk/webp-convert/dependents)](https://packagist.org/packages/rosell-dk/webp-convert/dependents?order_by=downloads)
 
-*Convert JPEG & PNG to WebP with PHP*
+*Convert JPEG, PNG & GIF to WebP with PHP*
 
 This library enables you to do webp conversion with PHP. It supports an abundance of methods for converting and automatically selects the most capable of these that is available on the system.
 
@@ -25,6 +25,31 @@ The library can convert using the following methods:
 - *gd* (using the [Gd PHP extension](https://www.php.net/manual/en/book.image.php))
 
 In addition to converting, the library also has a method for *serving* converted images, and we have instructions here on how to set up a solution for automatically serving webp images to browsers that supports webp.
+
+## New: GIF support (including animation)
+
+WebP Convert can now convert GIF images — and **animated GIFs become animated WebP**, with animation (frames, delays, loop count) preserved.
+
+Animation is never lost silently. If no converter can preserve it — note that *gd* never can, and many systems may only have *gd* available — the conversion **fails** by default, instead of quietly producing a first-frame still. Before this feature, GIFs always threw as unsupported; now failure is selective: static GIFs convert everywhere, animated ones only where preservation is possible. Handle the exception, or set `'allow-animation-loss' => true` to accept a static first frame when preservation is impossible (the stack still tries preserving first).
+
+### Animated GIF support per converter
+
+| Converter | Static GIF | Animated GIF |
+| --- | --- | --- |
+| `cwebp` | ✅ (via `cwebp`) | ✅ preserved (via `gif2webp`, bundled binaries included) |
+| `vips` | ✅ | ✅ preserved (needs libvips ≥ 8.8, which can load all pages) |
+| `imagick` | ✅ | ✅ preserved (needs a recent ImageMagick/WebP encoder; older builds are detected and reported) |
+| `gmagick` | ✅ | ⚠️ static only — fails unless `allow-animation-loss` is true |
+| `imagemagick` | ✅ | ✅ preserved (on sufficiently recent ImageMagick builds; older builds are detected and reported) |
+| `graphicsmagick` | ✅ | ⚠️ static only — fails unless `allow-animation-loss` is true |
+| `wpc` | ❌ rejected for now | ❌ rejected for now (the cloud service itself must gain GIF support first) |
+| `ffmpeg` | ✅ | ✅ preserved when the ffmpeg build has the `libwebp_anim` encoder (ffmpeg ≥ 2.7 built with `--enable-libwebp`); builds without it are detected and reported |
+| `ewww` | ✅ | ✅ preserved by the EWWW service (paid API key required for GIF) |
+| `gd` | ✅ | ⚠️ static only — fails unless `allow-animation-loss` is true |
+
+When a preserving converter's build turns out to be too old (for example it writes the frames as separate files, or writes a static WebP despite being asked for animation), the converter fails with a message naming the prerequisite version — rather than returning a static result — so the stack can try the next converter.
+
+See [docs/v2.0/gif-support.md](https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/gif-support.md) for details.
 
 ## Installation
 Require the library with *Composer*, like this:

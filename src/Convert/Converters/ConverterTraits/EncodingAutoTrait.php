@@ -21,6 +21,7 @@ trait EncodingAutoTrait
     abstract public function setDestination($destination);
     abstract public function getOptions();
     abstract protected function setOption($optionName, $optionValue);
+    abstract public function getMimeTypeOfSource();
     abstract protected function logLn($msg, $style = '');
     abstract protected function log($msg, $style = '');
     abstract protected function ln();
@@ -40,6 +41,79 @@ trait EncodingAutoTrait
     public function passOnEncodingAuto()
     {
         return false;
+    }
+
+    /**
+     * Whether this converter (in the build/version actually available) can
+     * encode an animated WebP with per-frame mixed lossy/lossless encoding
+     * in a single pass - gif2webp's "-mixed" flag, libvips webpsave's
+     * "mixed" option, ie libwebp's WebPAnimEncoderOptions.allow_mixed.
+     *
+     * Converters override this to opt in. It is only consulted for GIF
+     * sources converted with encoding=auto (see ::isMixedEncodingActive());
+     * explicit lossy/lossless encodings are never affected.
+     *
+     * @return boolean
+     */
+    public function supportsMixedEncoding()
+    {
+        return false;
+    }
+
+    /**
+     * Effective kmin (minimum frames between keyframes in animated WebP).
+     *
+     * When the "kmin" option is not set (null), webp-convert provides its own
+     * default rather than leaving the choice to each converter, so the
+     * keyframe policy is consistent no matter which converter ends up
+     * converting: 9 for lossless encoding, 3 otherwise (lossy and mixed).
+     * These mirror libwebp's own defaults (gif2webp, ImageMagick's coder).
+     *
+     * @return integer
+     */
+    protected function getEffectiveKmin()
+    {
+        $options = $this->getOptions();
+        if (!is_null($options['kmin'])) {
+            return $options['kmin'];
+        }
+        return ($options['encoding'] == 'lossless') ? 9 : 3;
+    }
+
+    /**
+     * Effective kmax (maximum frames between keyframes in animated WebP).
+     * See ::getEffectiveKmin() - defaults to 17 for lossless, 5 otherwise.
+     *
+     * @return integer
+     */
+    protected function getEffectiveKmax()
+    {
+        $options = $this->getOptions();
+        if (!is_null($options['kmax'])) {
+            return $options['kmax'];
+        }
+        return ($options['encoding'] == 'lossless') ? 17 : 5;
+    }
+
+    /**
+     * Whether the current conversion should use mixed encoding: encoding is
+     * "auto", the encoding-auto-mixed option is enabled, the source is a GIF
+     * and this converter supports mixed encoding. In that case the two-pass
+     * lossy/lossless selection is bypassed and ::doActualConvert() runs once;
+     * the converter's own encoding code adds its mixed flag/option when this
+     * returns true (and must, for the bypass to have its intended effect).
+     *
+     * @return boolean
+     */
+    protected function isMixedEncodingActive()
+    {
+        if ($this->passOnEncodingAuto() || !$this->supportsLossless() || !$this->supportsMixedEncoding()) {
+            return false;
+        }
+        $options = $this->getOptions();
+        return ($options['encoding'] == 'auto')
+            && !empty($options['encoding-auto-mixed'])
+            && ($this->getMimeTypeOfSource() == 'image/gif');
     }
 
     /**
@@ -207,7 +281,19 @@ trait EncodingAutoTrait
 
     protected function runActualConvert()
     {
-        if (!$this->passOnEncodingAuto() && ($this->getOptions()['encoding'] == 'auto') && $this->supportsLossless()) {
+        if ($this->isMixedEncodingActive()) {
+            // Single mixed conversion instead of the two-pass selection.
+            // The converter's doActualConvert() adds its mixed flag/option
+            // (gif2webp -mixed, libvips webpsave "mixed", ...) in this case
+            $this->logLn(
+                'Encoding is set to auto and encoding-auto-mixed is enabled: converting in a single ' .
+                'pass with mixed lossy/lossless encoding per frame'
+            );
+            $this->doActualConvert();
+        } elseif (!$this->passOnEncodingAuto()
+            && ($this->getOptions()['encoding'] == 'auto')
+            && $this->supportsLossless()
+        ) {
             $this->convertTwoAndSelectSmallest();
         } else {
             $this->doActualConvert();

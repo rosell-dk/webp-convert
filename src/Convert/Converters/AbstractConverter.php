@@ -5,6 +5,7 @@
 
 namespace WebPConvert\Convert\Converters;
 
+use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Helpers\InputValidator;
 use WebPConvert\Helpers\MimeType;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
@@ -399,5 +400,75 @@ abstract class AbstractConverter
     public function getMimeTypeOfSource()
     {
         return MimeType::getMimeTypeDetectionResult($this->source);
+    }
+
+    /**
+     * Check if the source is an animated GIF (more than one frame).
+     *
+     * A GIF that cannot be inspected is treated as not animated here - the
+     * conversion attempt itself will fail for such a file.
+     *
+     * @return boolean
+     */
+    protected function isAnimatedGifSource()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/gif') {
+            return false;
+        }
+        try {
+            return GifInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The GIF source could not be inspected for animation: ' . $e->getMessage(),
+                'italic'
+            );
+            return false;
+        }
+    }
+
+    /**
+     * Check if all frames of the GIF source are identical (see GifInfo::allFramesIdentical()).
+     *
+     * Only used at decision points where an animated GIF would otherwise be
+     * rejected for losing its animation: if all frames are identical, a static
+     * result is visually equivalent to the animation, so the apparent loss is
+     * not real. A GIF that cannot be inspected is treated as not identical
+     * (the apparent loss is then handled as usual).
+     *
+     * @return boolean
+     */
+    protected function allGifFramesIdentical()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/gif') {
+            return false;
+        }
+        try {
+            return GifInfo::allFramesIdentical($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The GIF source could not be inspected for frame identity: ' . $e->getMessage(),
+                'italic'
+            );
+            return false;
+        }
+    }
+
+    /**
+     * Remove the per-frame files that old ImageMagick versions write instead
+     * of an animated WebP (eg "image-0.webp", "image-1.webp" next to the
+     * destination file). Used by converters based on ImageMagick when the
+     * destination file was not created for an animated GIF source.
+     */
+    protected function unlinkSceneFiles()
+    {
+        $scenePattern = preg_replace('/\.webp$/i', '-*.webp', $this->destination);
+        $sceneFiles = glob($scenePattern);
+        if (is_array($sceneFiles)) {
+            foreach ($sceneFiles as $sceneFile) {
+                if (preg_match('/-\d+\.webp$/i', $sceneFile)) {
+                    @unlink($sceneFile);
+                }
+            }
+        }
     }
 }

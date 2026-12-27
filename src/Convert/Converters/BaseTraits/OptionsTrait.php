@@ -41,13 +41,14 @@ trait OptionsTrait
      *  Get the "general" options (options that are standard in the meaning that they
      *  are generally available (unless specifically marked as unsupported by a given converter)
      *
-     *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+     *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      *  @return  array  Array of options
      */
     public function getGeneralOptions($imageType)
     {
-        $isPng = ($imageType == 'png');
+        // GIF is treated like PNG for defaults (ie quality)
+        $isPngOrGif = ($imageType == 'png') || ($imageType == 'gif');
 
         /*
         return [
@@ -87,14 +88,91 @@ trait OptionsTrait
                     'advanced' => true,
                 ]
             ]],
+            ['allow-animation-loss', 'boolean', [
+                'title' => 'Allow animation loss',
+                'description' =>
+                    'When converting an animated GIF and the animation cannot be preserved (eg the converter ' .
+                    'only supports static images, or this particular build ended up writing a static WebP), ' .
+                    'allow the conversion to continue and produce a static WebP (first frame) instead of failing, ' .
+                    'and log a warning. Converters always try to preserve the animation first - this option only ' .
+                    'accepts the loss when preservation is not possible. ' .
+                    'When using the converter stack, a first pass is made with preservation required for every ' .
+                    'converter, and animation loss is only accepted on a second pass if no converter in the stack ' .
+                    'could preserve the animation. ' .
+                    'Leave disabled (the default) to fail such conversions, so another converter can be tried. ' .
+                    'Only relevant for GIF sources',
+                'default' => false,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true,
+                ]
+            ]],
+            ['encoding-auto-mixed', 'boolean', [
+                'title' => 'Mixed encoding for "auto" encoding (GIF)',
+                'description' =>
+                    'When converting a GIF with encoding set to "auto", pick lossy or lossless compression ' .
+                    'for each frame heuristically in a single conversion (gif2webp -mixed), instead of the ' .
+                    'usual "auto" behaviour of converting to both lossy and lossless and picking the smallest ' .
+                    'result. Only relevant when "encoding" is "auto" and the source is a GIF, and only ' .
+                    'supported by some converters (ie cwebp). Explicit "lossy" or "lossless" encodings are ' .
+                    'never affected by this option',
+                'default' => true,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true,
+                ]
+            ]],
+            ['kmin', 'int', [
+                'title' => 'Keyframe interval minimum (animation)',
+                'description' =>
+                    'Minimum number of frames between keyframes when encoding an animated WebP ' .
+                    '(keyframe = independently decodable frame). Lower values insert keyframes more ' .
+                    'often, which improves decoding/seeking performance at the cost of file size. ' .
+                    '0 means no minimum spacing (the encoder may insert a keyframe at any frame ' .
+                    'when warranted); it is ignored when kmax is 0 or 1. ' .
+                    'By default (null), webp-convert\'s own default is used: 9 for lossless encoding ' .
+                    'and 3 otherwise (lossy/mixed) - the same policy libwebp\'s tools use. Only ' .
+                    'relevant for animated images, and only supported by some converters (ie cwebp, vips)',
+                'default' => null,
+                'allow-null' => true,
+                'minimum' => 0,
+                'ui' => [
+                    'component' => 'number',
+                    'advanced' => true,
+                ]
+            ]],
+            ['kmax', 'int', [
+                'title' => 'Keyframe interval maximum (animation)',
+                'description' =>
+                    'Maximum number of frames between keyframes when encoding an animated WebP ' .
+                    '(keyframe = independently decodable frame). A new keyframe is forced at least ' .
+                    'every "kmax" frames; lower values improve decoding/seeking performance and limit ' .
+                    'prediction drift, at the cost of file size. Special values (same in all ' .
+                    'converters, as they all end up in libwebp\'s animation encoder): 0 disables ' .
+                    'keyframe insertion (only the first frame is a keyframe), 1 makes every frame ' .
+                    'a keyframe (kmin is then ignored). By default ' .
+                    '(null), webp-convert\'s own default is used: 17 for lossless encoding and 5 ' .
+                    'otherwise (lossy/mixed). Only relevant for animated images, ' .
+                    'and only supported by some converters (ie cwebp, vips). Note that gif2webp ' .
+                    'automatically enforces its kmin/kmax restrictions (kmin < kmax, ' .
+                    'kmin >= kmax/2 + 1, kmax - kmin <= 30)',
+                'default' => null,
+                'allow-null' => true,
+                'minimum' => 0,
+                'ui' => [
+                    'component' => 'number',
+                    'advanced' => true,
+                ]
+            ]],
             ['quality', 'int', [
                 'title' => 'Quality (Lossy)',
                 'description' =>
                     'Quality for lossy encoding. ' .
                     'In case you enable "auto-limit", you can consider this property a maximum quality.',
-                'default' => ($isPng ? 85 : 75),
+                'default' => ($isPngOrGif ? 85 : 75),
                 'default-png' => 85,
                 'default-jpeg' => 75,
+                'default-gif' => 85,
                 //'minimum' => 0,
                 //'maximum' => 100,
                 "oneOf" => [
@@ -280,10 +358,11 @@ trait OptionsTrait
             //['use-nice', 'boolean', ['default' => false]],
             ['jpeg', 'array', ['default' => []]],
             ['png', 'array', ['default' => []]],
+            ['gif', 'array', ['default' => []]],
 
             // Deprecated options
             ['default-quality', 'int', [
-                'default' => ($isPng ? 85 : 75),
+                'default' => ($isPngOrGif ? 85 : 75),
                 'minimum' => 0,
                 'maximum' => 100,
                 'deprecated' => true]
@@ -295,7 +374,7 @@ trait OptionsTrait
     /**
      *  Get the unique options for a converter
      *
-     *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+     *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      *  @return  array  Array of options
      */
@@ -310,7 +389,7 @@ trait OptionsTrait
      *  The options created here will be available to all converters.
      *  Individual converters may add options by overriding this method.
      *
-     *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+     *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      *  @return void
      */
@@ -325,7 +404,7 @@ trait OptionsTrait
      * Set "provided options" (options provided by the user when calling convert().
      *
      * This also calculates the protected options array, by merging in the default options, merging
-     * jpeg and png options and merging prefixed options (such as 'vips-quality').
+     * jpeg, png and gif options and merging prefixed options (such as 'vips-quality').
      * The resulting options array are set in the protected property $this->options and can be
      * retrieved using the public ::getOptions() function.
      *
@@ -334,7 +413,14 @@ trait OptionsTrait
      */
     public function setProvidedOptions($providedOptions = [])
     {
-        $imageType = ($this->getMimeTypeOfSource() == 'image/png' ? 'png' : 'jpeg');
+        $mimeTypeOfSource = $this->getMimeTypeOfSource();
+        if ($mimeTypeOfSource == 'image/png') {
+            $imageType = 'png';
+        } elseif ($mimeTypeOfSource == 'image/gif') {
+            $imageType = 'gif';
+        } else {
+            $imageType = 'jpeg';
+        }
         $this->createOptions($imageType);
 
         $this->providedOptions = $providedOptions;
@@ -351,6 +437,13 @@ trait OptionsTrait
             if ($this->getMimeTypeOfSource() == 'image/jpeg') {
                 $this->providedOptions = array_merge($this->providedOptions, $this->providedOptions['jpeg']);
                 unset($this->providedOptions['jpeg']);
+            }
+        }
+
+        if (isset($this->providedOptions['gif'])) {
+            if ($this->getMimeTypeOfSource() == 'image/gif') {
+                $this->providedOptions = array_merge($this->providedOptions, $this->providedOptions['gif']);
+                unset($this->providedOptions['gif']);
             }
         }
 
@@ -426,6 +519,10 @@ trait OptionsTrait
                 throw new ConversionSkippedException(
                     'skipped conversion (configured to do so for PNG)'
                 );
+            } elseif (($this->getMimeTypeOfSource() == 'image/gif') && isset($this->options['gif']['skip'])) {
+                throw new ConversionSkippedException(
+                    'skipped conversion (configured to do so for GIF)'
+                );
             } else {
                 throw new ConversionSkippedException(
                     'skipped conversion (configured to do so)'
@@ -445,7 +542,7 @@ trait OptionsTrait
         $implicitlySet = [];
         foreach ($this->options2->getOptionsMap() as $id => $option) {
             if (in_array($id, [
-                'png', 'jpeg', '_skip_input_check', '_suppress_success_message', 'skip', 'log_call_arguments'
+                'png', 'jpeg', 'gif', '_skip_input_check', '_suppress_success_message', 'skip', 'log_call_arguments'
             ])) {
                 continue;
             }
@@ -485,8 +582,8 @@ trait OptionsTrait
             }
             $this->logLn('');
             $this->logLn(
-                'Note that these are the resulting options after merging down the "jpeg" and "png" options and any ' .
-                'converter-prefixed options'
+                'Note that these are the resulting options after merging down the "jpeg", "png" and "gif" options ' .
+                'and any converter-prefixed options'
             );
         }
 
@@ -527,7 +624,7 @@ trait OptionsTrait
       * their setting screens.
       *
       * @param  bool  $filterOutOptionsWithoutUI  If options without UI defined should be filtered out
-      * @param  string   $imageType   (png | jpeg)   The image type - determines the defaults
+      * @param  string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
       *
       * @return array  Array of options definitions - ready to be json encoded, or whatever
       */
@@ -557,7 +654,7 @@ trait OptionsTrait
      * For UI's, as a way to automatically adjust their setting screens.
      *
      * @param  bool  $filterOutOptionsWithoutUI  If options without UI defined should be filtered out
-     * @param  string   $imageType   (png | jpeg)   The image type - determines the defaults
+     * @param  string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
      *
      * @return  array  Array of options definitions - ready to be json encoded, or whatever
      */
@@ -595,7 +692,7 @@ trait OptionsTrait
         *  Gets definitions of the converters "general" options. (that is, those options that
         *  It was added in order to give GUI's a way to automatically adjust their setting screens.
         *
-        *  @param   string   $imageType   (png | jpeg)   The image type - determines the defaults
+        *  @param   string   $imageType   (png | jpeg | gif)   The image type - determines the defaults
         *
         *  @return  array  Array of options definitions - ready to be json encoded, or whatever
         */

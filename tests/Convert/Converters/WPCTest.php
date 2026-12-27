@@ -37,6 +37,24 @@ class WPCTest extends CompatibleTestCase
         return $this->getImageFolder() . '/' . $image;
     }
 
+    public function testGifIsRejected()
+    {
+        // The WPC cloud service is built on webp-convert, and no released version
+        // of it supports GIF yet. The converter must reject GIFs locally (before
+        // any request is sent), so the Stack can fall through to another converter.
+        // A dummy api-url is supplied so the operationality check (which runs
+        // before convertability) passes - it only validates the url format and
+        // the availability of curl, it does not contact the service.
+        $source = $this->getImagePath('test.gif');
+
+        try {
+            Wpc::convert($source, $source . '.webp', ['api-url' => 'https://example.com/wpc']);
+            $this->fail('Expected ConversionFailedException was not thrown');
+        } catch (ConversionFailedException $e) {
+            $this->assertTrue(strpos($e->getMessage(), 'does not support converting GIF') !== false);
+        }
+    }
+
 /*    public function testApi0()
     {
         if (!empty(getenv('WEBPCONVERT_WPC_API_URL_API0'))) {

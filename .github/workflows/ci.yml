@@ -33,7 +33,34 @@ jobs:
       with:
         php-version: ${{ matrix.php }}
         coverage: none
-        extensions: exif, mbstring, fileinfo, gd, vips, gmagick, imagick
+        extensions: exif, mbstring, fileinfo, gd, vips, imagick  # gmagick conflicts with imagick
+
+    - name: Install ffmpeg and imagemagick (Linux)
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ffmpeg imagemagick
+
+    - name: Install ffmpeg (Windows)
+      if: runner.os == 'Windows'
+      run: choco install ffmpeg -y --no-progress
+
+    - name: Verify ffmpeg and WebP support
+      shell: bash
+      run: |
+        ffmpeg -version
+        ffmpeg -hide_banner -encoders | grep libwebp
+
+    - name: Verify ImageMagick and WebP support
+      shell: bash
+      run: |
+        magick -version
+        magick -list format | grep -i webp
+
+    - name: Verify vips extension
+      shell: bash
+      run: |
+        php -r 'var_dump(extension_loaded("vips"), function_exists("vips_image_new_from_file"));'
 
     - name: Validate composer.json
       run: composer validate --strict

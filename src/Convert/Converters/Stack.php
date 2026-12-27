@@ -202,7 +202,75 @@ class Stack extends AbstractConverter
 
 //        $this->logLn('converters: ' . print_r($converters, true));
 
-        //return;
+        // allow-animation-loss means: try to preserve animation first, and only
+        // accept losing it when preservation is not achievable. Passing the
+        // option unchanged to every converter would let a static-only converter
+        // early in the stack produce a static WebP even though a later converter
+        // could have preserved the animation. So for animated GIFs (with
+        // non-identical frames - identical frames lose nothing) where animation
+        // loss is allowed, run a first pass with allow-animation-loss forced to
+        // false for every converter, and only re-run with it honoured when no
+        // converter managed to preserve the animation.
+        $acceptAnimationLoss = !empty($this->options['allow-animation-loss']);
+        $protectAnimation = $acceptAnimationLoss
+            && $this->isAnimatedGifSource()
+            && !$this->allGifFramesIdentical();
+
+        if ($protectAnimation) {
+            $this->logLn(
+                'Animated GIF detected and allow-animation-loss is true: trying all converters ' .
+                'with animation preservation required first. Animation loss will only be accepted ' .
+                'if none of the converters can preserve the animation'
+            );
+
+            if ($this->tryConverters($converters, $defaultConverterOptions, $options, true, $anyRuntimeErrors)) {
+                return;
+            }
+
+            $this->logLn(
+                'No converter in the stack preserved the animation. ' .
+                'Retrying with allow-animation-loss honoured'
+            );
+        }
+
+        if ($this->tryConverters($converters, $defaultConverterOptions, $options, false, $anyRuntimeErrors)) {
+            return;
+        }
+
+        $this->ln();
+        $this->logLn('Stack failed in ' . round((microtime(true) - $beginTimeStack) * 1000) . ' ms');
+
+        // Hm, Scrutinizer complains that $anyRuntimeErrors is always false. But that is not true!
+        if ($anyRuntimeErrors) {
+            // At least one converter failed
+            throw new ConversionFailedException(
+                'None of the converters in the stack could convert the image.'
+            );
+        } else {
+            // All converters threw a SystemRequirementsNotMetException
+            throw new ConverterNotOperationalException('None of the converters in the stack are operational');
+        }
+    }
+
+    /**
+     * Try the converters of the stack in order, until one succeeds.
+     *
+     * @param  array    $converters              Converter ids/instances, in priority order
+     * @param  array    $defaultConverterOptions Options explicitly set on the stack, passed to every converter
+     * @param  array    $options                 The stack's options
+     * @param  boolean  $forceDisallowAnimationLoss  When true, allow-animation-loss is forced to false
+     *                                                for every converter (first pass of the two-pass
+     *                                                animated GIF handling in ::doActualConvert())
+     * @param  boolean  $anyRuntimeErrors        Set to true when a converter fails with a runtime error
+     * @return boolean  True when a converter succeeded (the destination now holds the result)
+     */
+    private function tryConverters(
+        $converters,
+        $defaultConverterOptions,
+        $options,
+        $forceDisallowAnimationLoss,
+        &$anyRuntimeErrors
+    ) {
         foreach ($converters as $converter) {
             if (is_array($converter)) {
                 $converterId = $converter['converter'];
@@ -217,6 +285,12 @@ class Stack extends AbstractConverter
                 }
             }
             $converterOptions = array_merge($defaultConverterOptions, $converterOptions);
+
+            if ($forceDisallowAnimationLoss) {
+                // First pass of the two-pass animated GIF handling: no converter
+                // may accept animation loss yet, not even via per-converter options
+                $converterOptions['allow-animation-loss'] = false;
+            }
             /*
             if ($converterId != 'stack') {
                 //unset($converterOptions['converters']);
@@ -247,7 +321,7 @@ class Stack extends AbstractConverter
 
                 $this->logLn($converterId . ' succeeded :)');
                 //throw new ConverterNotOperationalException('...');
-                return;
+                return true;
             } catch (ConverterNotOperationalException $e) {
                 $this->logLn($e->getMessage());
             } catch (ConversionSkippedException $e) {
@@ -266,18 +340,6 @@ class Stack extends AbstractConverter
             $this->logLn($converterId . ' failed in ' . round((microtime(true) - $beginTime) * 1000) . ' ms');
         }
 
-        $this->ln();
-        $this->logLn('Stack failed in ' . round((microtime(true) - $beginTimeStack) * 1000) . ' ms');
-
-        // Hm, Scrutinizer complains that $anyRuntimeErrors is always false. But that is not true!
-        if ($anyRuntimeErrors) {
-            // At least one converter failed
-            throw new ConversionFailedException(
-                'None of the converters in the stack could convert the image.'
-            );
-        } else {
-            // All converters threw a SystemRequirementsNotMetException
-            throw new ConverterNotOperationalException('None of the converters in the stack are operational');
-        }
+        return false;
     }
 }

@@ -5,7 +5,9 @@ namespace WebPConvert\Convert\Converters;
 use WebPConvert\Convert\Converters\AbstractConverter;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
+use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
+use WebPConvert\Helpers\GifInfo;
 
 //use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\TargetNotFoundException;
 
@@ -80,6 +82,60 @@ class Gmagick extends AbstractConverter
                     );
                 }
                 break;
+            case 'image/gif':
+                if (!in_array('GIF', $im->queryFormats())) {
+                    throw new SystemRequirementsNotMetException(
+                        'Gmagick has been compiled without GIF support and can therefore not convert this GIF image.'
+                    );
+                }
+                break;
+            default:
+                return;
+        }
+
+        if ($mimeType != 'image/gif') {
+            return;
+        }
+
+        // GraphicsMagick's WebP encoder only writes a single frame, so an animated
+        // GIF would lose its animation. Such conversions are therefore only allowed
+        // when the allow-animation-loss option is true (mirrors the GraphicsMagick
+        // CLI converter)
+        try {
+            $isAnimated = GifInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            // GifInfo throws the helpers InvalidInputException, which the Stack does not
+            // catch as a conversion failure - translate it, so the Stack can fall back
+            throw new InvalidInputException(
+                'Failed to inspect the GIF source',
+                'The GIF source could not be inspected for animation: ' . $e->getMessage()
+            );
+        }
+
+        if (!$isAnimated) {
+            return;
+        }
+
+        if ($this->allGifFramesIdentical()) {
+            $this->logLn(
+                'Note: All frames of the GIF are identical, so a static WebP is visually ' .
+                'equivalent to the animation'
+            );
+            return;
+        }
+
+        $msg = 'Gmagick cannot preserve animation when converting GIFs ' .
+            '(GraphicsMagick\'s WebP encoder only writes a single frame)';
+        if (!empty($this->options['allow-animation-loss'])) {
+            $this->logLn(
+                'Warning: ' . $msg . '. The resulting WebP will be static (first frame only). ' .
+                'Continuing because allow-animation-loss is true'
+            );
+        } else {
+            throw new SystemRequirementsNotMetException(
+                $msg . '. If you would prefer converting only the first frame, ' .
+                'set the allow-animation-loss option to true, or use another converter'
+            );
         }
     }
 
@@ -95,7 +151,13 @@ class Gmagick extends AbstractConverter
         $options = $this->options;
 
         try {
-            $im = new \Gmagick($this->source);
+            // For an animated GIF (only reached when animation loss is allowed -
+            // see checkConvertability()), read only the first frame: on a
+            // multi-frame image, getImageBlob() below would return the source
+            // GIF bytes instead of a WebP (the format set via setimageformat()
+            // is ignored for the blob of a multi-image object)
+            $sourceToRead = $this->isAnimatedGifSource() ? $this->source . '[0]' : $this->source;
+            $im = new \Gmagick($sourceToRead);
         } catch (\Exception $e) {
             throw new ConversionFailedException(
                 'Failed creating Gmagick object of file',
