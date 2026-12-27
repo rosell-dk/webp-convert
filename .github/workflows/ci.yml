@@ -35,6 +35,22 @@ jobs:
         coverage: none
         extensions: exif, mbstring, fileinfo, gd, vips, gmagick, imagick
 
+    - name: Install ffmpeg (Linux)
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ffmpeg
+
+    - name: Install ffmpeg (Windows)
+      if: runner.os == 'Windows'
+      run: choco install ffmpeg -y --no-progress
+
+    - name: Verify ffmpeg and WebP support
+      shell: bash
+      run: |
+        ffmpeg -version
+        ffmpeg -hide_banner -encoders | grep libwebp
+        
     - name: Validate composer.json
       run: composer validate --strict
 
