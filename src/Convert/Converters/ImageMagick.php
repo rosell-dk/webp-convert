@@ -46,9 +46,10 @@ class ImageMagick extends AbstractConverter
             ['try-common-system-paths', 'boolean', [
                 'title' => 'Try locating ImageMagick in common system paths',
                 'description' =>
-                    'If set, the converter will look for a ImageMagick binaries residing in common system locations ' .
-                    'such as "/usr/bin/convert". ' .
-                    'If such exist, it is assumed that they are valid ImageMagick binaries. ',
+                    'If set, the converter will look for ImageMagick binaries ("magick", or legacy "convert") ' .
+                    'residing in common system locations such as "/usr/bin/magick". ' .
+                    'Candidates are only used after verifying that they identify as ImageMagick, so on Windows ' .
+                    'the unrelated filesystem tool "C:\\Windows\\System32\\convert.exe" is never executed (#377). ',
                 'default' => true,
                 'ui' => [
                     'component' => 'checkbox',
@@ -61,23 +62,110 @@ class ImageMagick extends AbstractConverter
     // To futher improve this converter, I could check out:
     // https://github.com/Orbitale/ImageMagickPHP
 
-    private function getPath()
-    {
-        if (defined('WEBPCONVERT_IMAGEMAGICK_PATH')) {
-            return constant('WEBPCONVERT_IMAGEMAGICK_PATH');
-        }
-        if (!empty(getenv('WEBPCONVERT_IMAGEMAGICK_PATH'))) {
-            return getenv('WEBPCONVERT_IMAGEMAGICK_PATH');
-        }
+    private $binaryPath = null;
 
-        if ($this->options['try-common-system-paths']) {
-            $binaries = LocateBinaries::locateInCommonSystemPaths('convert');
-            if (!empty($binaries)) {
-                return $binaries[0];
+    /**
+     * Check whether a candidate binary actually identifies as ImageMagick.
+     *
+     * This matters on Windows, where a bare "convert" resolves to the
+     * filesystem tool in C:\Windows\System32, which exists on every machine
+     * but has nothing to do with ImageMagick (#377). That particular binary
+     * is rejected outright, without executing it. Other candidates are
+     * verified by running "<candidate> -version" and requiring both a zero
+     * exit code and "ImageMagick" in the output.
+     *
+     * @param  string $candidate  Binary name or path to check
+     * @return bool
+     */
+    private function isImageMagickBinary($candidate)
+    {
+        if (preg_match('#[/\\\\]system32[/\\\\]convert\\.exe$#i', $candidate)) {
+            return false;
+        }
+        ExecWithFallback::exec($candidate . ' -version 2>&1', $output, $returnCode);
+        if ($returnCode != 0) {
+            return false;
+        }
+        return (stripos(implode("\n", $output), 'ImageMagick') !== false);
+    }
+
+    /**
+     * Return the first candidate that verifies as ImageMagick, or null.
+     *
+     * @param  array         $candidates  Binary names/paths, in preference order
+     * @param  callable|null $verifier    Optional verification callable (mainly for tests).
+     *                                    Defaults to isImageMagickBinary().
+     * @return string|null
+     */
+    private function selectImageMagickBinary($candidates, $verifier = null)
+    {
+        if (is_null($verifier)) {
+            $verifier = [$this, 'isImageMagickBinary'];
+        }
+        foreach ($candidates as $candidate) {
+            if (call_user_func($verifier, $candidate)) {
+                return $candidate;
             }
         }
+        return null;
+    }
 
-        return 'convert';
+    /**
+     * The IM7 unified "magick" CLI needs the "convert" subcommand before
+     * image settings: "magick -strip in.jpg webp:out.webp" fails with
+     * "no images found for operation '-strip'", while
+     * "magick convert -strip in.jpg webp:out.webp" works. The legacy
+     * "convert" binary (IM6, and the IM7 compatibility shim) already
+     * implies the subcommand, so it gets none.
+     *
+     * @param  string $binaryPath  Selected binary (name or path)
+     * @return string  " convert" for the magick binary, "" otherwise
+     */
+    private function getConvertSubCommand($binaryPath)
+    {
+        $baseName = strtolower(basename(str_replace('\\', '/', $binaryPath)));
+        if ($baseName === 'magick' || $baseName === 'magick.exe') {
+            return ' convert';
+        }
+        return '';
+    }
+
+    private function getPath()
+    {
+        if (!is_null($this->binaryPath)) {
+            return $this->binaryPath;
+        }
+
+        if (defined('WEBPCONVERT_IMAGEMAGICK_PATH')) {
+            $this->binaryPath = constant('WEBPCONVERT_IMAGEMAGICK_PATH');
+            return $this->binaryPath;
+        }
+        if (!empty(getenv('WEBPCONVERT_IMAGEMAGICK_PATH'))) {
+            $this->binaryPath = getenv('WEBPCONVERT_IMAGEMAGICK_PATH');
+            return $this->binaryPath;
+        }
+
+        // Since ImageMagick 7 the command is "magick"; "convert" is the
+        // legacy (v6) name. Prefer "magick", but only ever use a candidate
+        // after verifying that it identifies as ImageMagick - a bare
+        // "convert" on Windows is the filesystem tool, not ImageMagick (#377)
+        $candidates = [];
+        if ($this->options['try-common-system-paths']) {
+            $candidates = array_merge(
+                $candidates,
+                LocateBinaries::locateInCommonSystemPaths('magick'),
+                LocateBinaries::locateInCommonSystemPaths('convert')
+            );
+        }
+        $candidates[] = 'magick';
+        $candidates[] = 'convert';
+
+        $selected = $this->selectImageMagickBinary($candidates);
+        // No verified binary: fall back to "magick" (not bare "convert", which
+        // on Windows would be the filesystem tool). The operationality check
+        // will then fail cleanly with "imagemagick is not installed"
+        $this->binaryPath = (!is_null($selected) ? $selected : 'magick');
+        return $this->binaryPath;
     }
 
     private function getVersion()
@@ -276,7 +364,8 @@ class ImageMagick extends AbstractConverter
 
         $this->logLn('Extracted version number: ' . $versionNumber);
 
-        $command = $this->getPath() . ' ' . $this->createCommandLineOptions($versionNumber) . ' 2>&1';
+        $command = $this->getPath() . $this->getConvertSubCommand($this->getPath()) . ' ' .
+            $this->createCommandLineOptions($versionNumber) . ' 2>&1';
 
         $useNice = ($this->options['use-nice'] && $this->checkNiceSupport());
         if ($useNice) {
