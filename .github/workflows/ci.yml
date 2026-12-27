@@ -28,7 +28,7 @@ jobs:
       with:
         php-version: ${{ matrix.php }}
         coverage: none
-        extensions: exif, mbstring, fileinfo, gd, vips, gmagick, imagick
+        extensions: exif, mbstring, fileinfo, gd, vips, imagick
 
     - name: Install ffmpeg (Linux)
       if: runner.os == 'Linux'
