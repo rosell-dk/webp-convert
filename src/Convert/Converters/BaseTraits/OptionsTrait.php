@@ -107,14 +107,16 @@ trait OptionsTrait
                     'advanced' => true,
                 ]
             ]],
-            ['encoding-mixed', 'boolean', [
-                'title' => 'Mixed encoding (per frame)',
+            ['encoding-auto-mixed', 'boolean', [
+                'title' => 'Mixed encoding for "auto" encoding (GIF)',
                 'description' =>
-                    'When converting a GIF, pick lossy or lossless compression for each frame heuristically ' .
-                    '(gif2webp -mixed) instead of applying the "encoding" option to the whole image. ' .
-                    'Overrides "encoding" and disables the "auto" two-pass selection. ' .
-                    'Only relevant for GIF sources, and only supported by some converters (ie cwebp)',
-                'default' => false,
+                    'When converting a GIF with encoding set to "auto", pick lossy or lossless compression ' .
+                    'for each frame heuristically in a single conversion (gif2webp -mixed), instead of the ' .
+                    'usual "auto" behaviour of converting to both lossy and lossless and picking the smallest ' .
+                    'result. Only relevant when "encoding" is "auto" and the source is a GIF, and only ' .
+                    'supported by some converters (ie cwebp). Explicit "lossy" or "lossless" encodings are ' .
+                    'never affected by this option',
+                'default' => true,
                 'ui' => [
                     'component' => 'checkbox',
                     'advanced' => true,

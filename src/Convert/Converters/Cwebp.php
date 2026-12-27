@@ -42,12 +42,17 @@ class Cwebp extends AbstractConverter
     }
 
     /**
-     * encoding-mixed picks lossy/lossless per frame in a single gif2webp run,
-     * so the encoding=auto two-pass selection must not run for GIFs then.
+     * With encoding=auto and encoding-auto-mixed set (the default for GIFs),
+     * gif2webp picks lossy/lossless per frame in a single run (-mixed), so the
+     * encoding=auto two-pass selection must not run. Explicit lossy/lossless
+     * encodings are never affected.
      */
     protected function runActualConvert()
     {
-        if ($this->isGifSource() && !empty($this->options['encoding-mixed'])) {
+        if ($this->isGifSource()
+            && $this->options['encoding'] == 'auto'
+            && !empty($this->options['encoding-auto-mixed'])
+        ) {
             $this->doActualConvert();
             return;
         }
@@ -506,17 +511,16 @@ class Cwebp extends AbstractConverter
         $cmdOptions[] = '-metadata ' . $metadata;
 
         // Encoding. gif2webp encodes losslessly by default, so lossy and mixed
-        // are opt-in flags. encoding-mixed overrides the encoding option.
-        $isMixed = !empty($options['encoding-mixed']);
+        // are opt-in flags. Mixed mode only applies to encoding=auto (see
+        // runActualConvert()) - explicit lossy/lossless requests are honoured.
+        $isMixed = ($options['encoding'] == 'auto') && !empty($options['encoding-auto-mixed']);
         if ($isMixed) {
             $cmdOptions[] = '-mixed';
-            if ($options['encoding'] != 'lossy') {
-                $this->logLn(
-                    'encoding-mixed is set, so each frame is encoded lossy or lossless heuristically ' .
-                    '(the encoding option is overridden)',
-                    'italic'
-                );
-            }
+            $this->logLn(
+                'encoding is "auto" and encoding-auto-mixed is set, so gif2webp picks lossy or ' .
+                'lossless per frame heuristically (-mixed)',
+                'italic'
+            );
         } elseif ($options['encoding'] == 'lossless') {
             // Nothing to add - lossless is the gif2webp default
         } else {

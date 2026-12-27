@@ -254,8 +254,8 @@ class CwebpTest extends CompatibleTestCase
     }
 
     /**
-     * encoding-mixed overrides the encoding option (and thus the encoding=auto
-     * two-pass behaviour, which is handled in runActualConvert())
+     * encoding-auto-mixed makes encoding=auto use gif2webp's per-frame mixed
+     * mode (the two-pass behaviour itself is handled in runActualConvert())
      *
      * @covers ::createGif2WebpCommandLineOptions
      */
@@ -264,7 +264,7 @@ class CwebpTest extends CompatibleTestCase
         $source = self::getImagePath('animated-two-colors.gif');
         $options = [
             'encoding' => 'auto',
-            'encoding-mixed' => true,
+            'encoding-auto-mixed' => true,
             'loop-compatibility' => true,
             // These are cwebp-only and must be ignored (with a log line) for gif2webp
             'preset' => 'picture',
@@ -414,7 +414,9 @@ class CwebpTest extends CompatibleTestCase
         return [
             'lossy' => [['encoding' => 'lossy']],
             'lossless' => [['encoding' => 'lossless']],
-            'mixed' => [['encoding-mixed' => true]],
+            // encoding=auto for GIFs uses mixed mode by default (encoding-auto-mixed)
+            'mixed (auto)' => [['encoding' => 'auto']],
+            'auto without mixed' => [['encoding' => 'auto', 'encoding-auto-mixed' => false]],
         ];
     }
 
@@ -444,7 +446,7 @@ class CwebpTest extends CompatibleTestCase
         }
     }
 
-    public function testEncodingMixedBypassesEncodingAutoTwoPassForGif()
+    public function testEncodingAutoMixedBypassesEncodingAutoTwoPassForGif()
     {
         $source = self::getImagePath('animated-two-colors.gif');
         $destination = $source . '.' . uniqid('', true) . '.webp';
@@ -456,12 +458,12 @@ class CwebpTest extends CompatibleTestCase
         }
 
         try {
-            // encoding=auto without encoding-mixed: two-pass selection must run
+            // encoding=auto with encoding-auto-mixed disabled: two-pass selection must run
             $loggerAuto = new BufferLogger();
             Cwebp::convert(
                 $source,
                 $destination,
-                $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'auto'],
+                $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'auto', 'encoding-auto-mixed' => false],
                 $loggerAuto
             );
             $this->assertTrue(
@@ -470,18 +472,19 @@ class CwebpTest extends CompatibleTestCase
             );
             unlink($destination);
 
-            // encoding-mixed overrides encoding: a single mixed conversion must run instead
+            // encoding=auto with encoding-auto-mixed enabled (the default): a single
+            // mixed conversion must run instead of the two-pass selection
             $loggerMixed = new BufferLogger();
             Cwebp::convert(
                 $source,
                 $destination,
-                $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'auto', 'encoding-mixed' => true],
+                $this->suppliedGif2WebpOnlyOptions() + ['encoding' => 'auto', 'encoding-auto-mixed' => true],
                 $loggerMixed
             );
             $logMixed = $loggerMixed->getText("\n");
             $this->assertTrue(
                 strpos($logMixed, 'converting to both lossless and lossy') === false,
-                'encoding-mixed did not bypass the encoding=auto two-pass selection for GIF'
+                'encoding-auto-mixed did not bypass the encoding=auto two-pass selection for GIF'
             );
             $this->assertTrue(strpos($logMixed, '-mixed') !== false);
 
