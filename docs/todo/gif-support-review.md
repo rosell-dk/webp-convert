@@ -94,6 +94,19 @@ Fix direction:
 
 ### 4. Vips unknown-version mixed encoding fallback is lossy-only
 
+**Status: resolved in working tree**
+
+- `Vips::supportsMixedEncoding()` now returns `false` when the libvips
+  version is unknown, so `encoding=auto` keeps its normal two-pass
+  lossy/lossless selection instead of attempting a single mixed pass.
+- Added a regression test covering the unknown-version path:
+  `supportsMixedEncoding()` and `isMixedEncodingActive()` are false and the
+  webpsave parameters contain neither `mixed` nor `kmin`/`kmax`.
+  `VipsExposer` now exposes `isMixedEncodingActive()`.
+- `VipsTest` passes (16 tests, 61 assertions); PHP 5.6 syntax lint is clean.
+
+Original findings:
+
 File: `src/Convert/Converters/Vips.php` (around lines 54-58, 190-195, 270-330)
 
 `supportsMixedEncoding()` returns `true` when the libvips version is `unknown`.

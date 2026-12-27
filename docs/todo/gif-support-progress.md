@@ -216,6 +216,12 @@
   - `allFramesIdentical`: truncated GIF and unknown block introducer error paths.
 - Verification: `docker compose run --rm test php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` -> OK (30 tests, 34 assertions); `phpcs` clean on changed source/test files; PHP 5.6 syntax lint clean for both files.
 
+### 16. Review follow-up: Vips unknown-version mixed encoding - *uncommitted*
+
+- `Vips::supportsMixedEncoding()` now returns `false` when `vips_version()` is unavailable or unparseable (`'unknown'`), instead of optimistically claiming mixed support. `encoding=auto` therefore takes the normal two-pass lossy/lossless selection and compares the results. Previously the single-pass mixed path was entered with `lossless=false`; if the runtime rejected `mixed`, `webpsave()` stripped it and retried, leaving a lossy-only result for `encoding=auto`.
+- Regression test added to `VipsTest` (verified red before the fix — `supportsMixedEncoding()` returned true): with `vips_version` pretended missing, asserts `supportsMixedEncoding()` and `isMixedEncodingActive()` are false and webpsave params have no `mixed`/`kmin`/`kmax`. Added `VipsExposer::isMixedEncodingActive()` to call the protected trait method.
+- Verification: `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` -> OK (16 tests, 61 assertions, including actual mixed encoding on libvips >= 8.13); PHP 5.6 syntax lint clean on changed files; phpcs clean for `Vips.php`.
+
 ## Verification so far
 
 | Check | Result |
@@ -242,8 +248,11 @@
 | `php vendor/bin/phpunit tests/Convert/Converters/EwwwTest.php` (with `WEBPCONVERT_EWWW_API_KEY` set) | OK (10 tests, incl. 4 new GIF tests that skip when no key is configured) |
 | `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (20 tests, incl. 7 new allFramesIdentical tests; identical-acceptance tests also green in Gd/GraphicsMagick/Gmagick/Imagick/ImageMagick/FFMpeg/Vips/Ewww suites) |
 | `docker compose run --rm test php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (30 tests, 34 assertions; malformed NETSCAPE loop regression + 9 additional GifInfo edge/error tests) |
+| `docker compose run --rm test php vendor/bin/phpunit tests/Convert/Converters/VipsTest.php` | OK (16 tests, 61 assertions; unknown-version mixed-encoding regression test) |
+| `php vendor/bin/phpunit tests/Helpers/GifInfoTest.php` | OK (20 tests, incl. 7 new allFramesIdentical tests; identical-acceptance tests also green in Gd/GraphicsMagick/Gmagick/Imagick/ImageMagick/FFMpeg/Vips/Ewww suites) |
 | `phpcs src/Helpers/GifInfo.php tests/Helpers/GifInfoTest.php` | Clean |
-| PHP 5.6 syntax lint (`src/Helpers/GifInfo.php`, `tests/Helpers/GifInfoTest.php`) | No syntax errors |
+| `phpcs src/Convert/Converters/Vips.php` | Clean |
+| PHP 5.6 syntax lint (`src/Helpers/GifInfo.php`, `tests/Helpers/GifInfoTest.php`, `src/Convert/Converters/Vips.php`, `tests/Convert/Converters/VipsTest.php`, `tests/Convert/Exposers/VipsExposer.php`) | No syntax errors |
 | `composer phpcs-all` | Clean (no output) |
 
 ## Current state / limitations
@@ -316,4 +325,5 @@ Notes for when a converter based on the modern `jcupitt/vips` 2.x (FFI) library 
 | `6b7d8bf` | Drop the general `loop-compatibility` option (obsolete pre-M62 Chrome/old Firefox workaround; makes loop counts wrong for modern browsers, gif2webp-only) — still reachable via `gif2webp-command-line-options` |
 | `d6190dd` | Audit Imagick extension + FFMpeg for mixed/kmin/kmax/min_size: both unsupported (Imagick shares the IM coder; FFmpeg libwebp_anim exposes only lossless/preset/cr_threshold/cr_size/quality) — documented in-code (Imagick.php) and in gif-support.md audit notes |
 | — (uncommitted) | kmin/kmax defaults owned by webp-convert (encoding-dependent, mirroring libwebp: lossless 9/17, lossy/mixed 3/5) via EncodingAutoTrait helpers, instead of converter-native defaults — consistent keyframe policy across cwebp/vips; kmax special values smoothed to one webp-convert semantics (0 = keyframe insertion disabled, 1 = every frame keyframe, in both gif2webp and libvips/libwebp — libvips' doc text saying otherwise is stale) |
-| — (uncommitted) | Review follow-up: CI workflow cleanup (restore PHP 7.4/8.5 matrix, resolve gmagick/imagick extension conflict, keep three Verify steps); fix malformed empty NETSCAPE loop sub-block in GifInfo and expand GifInfoTest to 30 tests |
+| `11003d7` | Fix malformed NETSCAPE loop parsing and clean up CI |
+| — (uncommitted) | Review follow-up: Vips unknown-version mixed-encoding fallback (return false so encoding=auto uses two-pass selection) + regression test |

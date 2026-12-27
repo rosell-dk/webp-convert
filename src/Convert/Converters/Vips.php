@@ -48,13 +48,15 @@ class Vips extends AbstractConverter
     /**
      * libvips webpsave gained the "mixed" option (allow both lossy and
      * lossless encoding for animated output) in libvips 8.13. With an
-     * unknown version, mixed is attempted - if the property turns out to
-     * be unsupported, the webpsave() fallback below strips it and retries.
+     * unknown version, report false so encoding=auto keeps its normal
+     * two-pass lossy/lossless selection. Attempting "mixed" optimistically
+     * would leave lossless disabled if webpsave() later stripped the
+     * unsupported option, producing a lossy-only result.
      */
     public function supportsMixedEncoding()
     {
         $versionNumber = $this->getLibvipsVersion();
-        return ($versionNumber === 'unknown') || version_compare($versionNumber, '8.13', '>=');
+        return ($versionNumber !== 'unknown') && version_compare($versionNumber, '8.13', '>=');
     }
 
     /**

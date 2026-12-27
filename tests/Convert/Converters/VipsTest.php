@@ -391,6 +391,29 @@ class VipsTest extends TestCase
     /**
      * @covers ::webpsave
      */
+    public function testUnknownLibvipsVersionDoesNotUseMixedEncoding()
+    {
+        global $pretend;
+        reset_pretending();
+        $pretend['functionsNotExisting'] = ['vips_version'];
+
+        try {
+            $vips = $this->createVips('animated-two-colors.gif', ['encoding' => 'auto']);
+            $this->assertFalse($vips->supportsMixedEncoding());
+
+            $vipsExposer = new VipsExposer($vips);
+            $this->assertFalse($vipsExposer->isMixedEncodingActive());
+
+            $params = $vipsExposer->createParamsForVipsWebPSave();
+            $this->assertArrayNotHasKey('mixed', $params);
+            $this->assertArrayNotHasKey('kmin', $params);
+            $this->assertArrayNotHasKey('kmax', $params);
+            $this->assertFalse($params['lossless']);
+        } finally {
+            reset_pretending();
+        }
+    }
+
     public function testWebpsave()
     {
         reset_pretending();
