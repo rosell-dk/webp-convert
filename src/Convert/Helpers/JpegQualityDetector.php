@@ -78,21 +78,29 @@ class JpegQualityDetector
             // identify would then receive the format argument with the quotes included -
             // and the quality in the output would be wrapped in quotes as well (#338)
 
-            try {
-                ExecWithFallback::exec(
-                    'identify -format "%Q" ' . escapeshellarg($filename) . ' 2>&1',
-                    $output,
-                    $returnCode
-                );
-                //echo 'out:' . print_r($output, true);
-                if ((intval($returnCode) == 0) && (is_array($output)) && (count($output) == 1)) {
-                    // Do not trust the output blindly - anything else than a plain
-                    // integer is treated as a failure to detect (null is returned)
-                    return self::extractQualityFromOutput($output[0]);
+            // Since ImageMagick 7, the identify functionality is invoked as
+            // "magick identify"; standalone "identify" is the legacy v6 name (#377).
+            // Try "magick identify" first, then bare "identify".
+            foreach (['magick identify', 'identify'] as $identifyCommand) {
+                try {
+                    ExecWithFallback::exec(
+                        $identifyCommand . ' -format "%Q" ' . escapeshellarg($filename) . ' 2>&1',
+                        $output,
+                        $returnCode
+                    );
+                    //echo 'out:' . print_r($output, true);
+                    if ((intval($returnCode) == 0) && (is_array($output)) && (count($output) == 1)) {
+                        // Do not trust the output blindly - anything else than a plain
+                        // integer is treated as a failure to detect (null is returned)
+                        $quality = self::extractQualityFromOutput($output[0]);
+                        if (!is_null($quality)) {
+                            return $quality;
+                        }
+                    }
+                } catch (\Exception $e) {
+                    // its ok, there are other fish in the sea
+                } catch (\Throwable $e) {
                 }
-            } catch (\Exception $e) {
-                // its ok, there are other fish in the sea
-            } catch (\Throwable $e) {
             }
         }
         return null;
