@@ -35,7 +35,7 @@ jobs:
       with:
         php-version: ${{ matrix.php }}
         coverage: none
-        extensions: exif, mbstring, fileinfo, gd, vips, gmagick, imagick
+        extensions: exif, mbstring, fileinfo, gd, vips, imagick  # gmagick intentionally left out. gmagick and imagick cannot coexist 
 
     - name: Install ffmpeg and imagemagick (Linux)
       if: runner.os == 'Linux'
