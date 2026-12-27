@@ -52,6 +52,11 @@ jobs:
         magick -version
         magick -list format | grep -i webp
 
+    - name: Verify vips extension
+      shell: bash
+      run: |
+        php -r 'var_dump(extension_loaded("vips"), function_exists("vips_image_new_from_file"));'
+        
     - name: Validate composer.json
       run: composer validate --strict
 
