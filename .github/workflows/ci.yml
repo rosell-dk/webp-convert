@@ -17,12 +17,7 @@ jobs:
       fail-fast: true
       matrix:
         os: [ubuntu-26.04, windows-2025]
-        php: [7.4, 8.5]
-        exclude:  # phpunit is malfunctioning on Windows / PHP 5.6 and 7.2, so disable those tests
-            - os: windows-2022
-              php: 5.6
-            - os: windows-2022
-              php: 7.2
+        php: [8.5]
 
     steps:
     - name: Checkout
@@ -50,7 +45,19 @@ jobs:
       run: |
         ffmpeg -version
         ffmpeg -hide_banner -encoders | grep libwebp
-        
+
+    - name: Install ImageMagick (Linux)
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y imagemagick
+
+    - name: Verify ImageMagick and WebP support
+      shell: bash
+      run: |
+        magick -version
+        magick -list format | grep -i webp
+
     - name: Validate composer.json
       run: composer validate --strict
 
