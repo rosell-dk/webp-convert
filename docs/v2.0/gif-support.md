@@ -95,7 +95,10 @@ Besides the general options, GIF sources have their own option block, mirroring
 - `kmin` / `kmax` — minimum/maximum number of frames between keyframes
   (independently decodable frames) in the animated WebP. Lower values
   improve decoding/seeking performance at the cost of file size. Default
-  `null` keeps each converter's own default. Supported by `cwebp`
+  `null` uses webp-convert's own encoding-dependent defaults (lossless
+  9/17, lossy/mixed 3/5 — the same policy libwebp's tools use), so the
+  keyframe policy is consistent across converters; note libvips alone
+  would disable keyframes by default. Supported by `cwebp`
   (gif2webp `-kmin`/`-kmax`) and `vips` (libvips ≥ 8.13); see the audit
   table below.
 - `gif2webp-command-line-options` — extra command line options passed to the

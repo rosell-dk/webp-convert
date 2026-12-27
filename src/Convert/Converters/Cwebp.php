@@ -540,14 +540,11 @@ class Cwebp extends AbstractConverter
         // Built-in method option
         $cmdOptions[] = '-m ' . strval($options['method']);
 
-        // Keyframe intervals (animated WebPs). Null (the default) leaves
-        // gif2webp's encoding-dependent defaults (lossless: 9/17, lossy: 3/5)
-        if ($options['kmin'] !== null) {
-            $cmdOptions[] = '-kmin ' . strval($options['kmin']);
-        }
-        if ($options['kmax'] !== null) {
-            $cmdOptions[] = '-kmax ' . strval($options['kmax']);
-        }
+        // Keyframe intervals (animated WebPs). Always passed explicitly:
+        // unset options resolve to webp-convert's own encoding-dependent
+        // defaults (see EncodingAutoTrait::getEffectiveKmin())
+        $cmdOptions[] = '-kmin ' . strval($this->getEffectiveKmin());
+        $cmdOptions[] = '-kmax ' . strval($this->getEffectiveKmax());
 
         // Options that gif2webp does not support - ignore them with a log line each
         if (!is_null($options['preset']) && ($options['preset'] != 'none')) {

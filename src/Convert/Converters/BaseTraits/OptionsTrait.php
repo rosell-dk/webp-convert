@@ -128,9 +128,11 @@ trait OptionsTrait
                     'Minimum number of frames between keyframes when encoding an animated WebP ' .
                     '(keyframe = independently decodable frame). Lower values insert keyframes more ' .
                     'often, which improves decoding/seeking performance at the cost of file size. ' .
-                    'By default (null), each converter\'s own default is used (gif2webp: 9 for lossless ' .
-                    'and 3 for lossy; libvips: keyframes disabled). Only relevant for animated images, ' .
-                    'and only supported by some converters (ie cwebp, vips)',
+                    '0 means no minimum spacing (the encoder may insert a keyframe at any frame ' .
+                    'when warranted); it is ignored when kmax is 0 or 1. ' .
+                    'By default (null), webp-convert\'s own default is used: 9 for lossless encoding ' .
+                    'and 3 otherwise (lossy/mixed) - the same policy libwebp\'s tools use. Only ' .
+                    'relevant for animated images, and only supported by some converters (ie cwebp, vips)',
                 'default' => null,
                 'allow-null' => true,
                 'minimum' => 0,
@@ -145,10 +147,12 @@ trait OptionsTrait
                     'Maximum number of frames between keyframes when encoding an animated WebP ' .
                     '(keyframe = independently decodable frame). A new keyframe is forced at least ' .
                     'every "kmax" frames; lower values improve decoding/seeking performance and limit ' .
-                    'prediction drift, at the cost of file size. 0 is converter-specific (gif2webp: ' .
-                    'turns keyframe insertion off; libvips: every frame a keyframe). By default ' .
-                    '(null), each converter\'s own default is used (gif2webp: 17 for lossless and 5 ' .
-                    'for lossy; libvips: keyframes disabled). Only relevant for animated images, ' .
+                    'prediction drift, at the cost of file size. Special values (same in all ' .
+                    'converters, as they all end up in libwebp\'s animation encoder): 0 disables ' .
+                    'keyframe insertion (only the first frame is a keyframe), 1 makes every frame ' .
+                    'a keyframe (kmin is then ignored). By default ' .
+                    '(null), webp-convert\'s own default is used: 17 for lossless encoding and 5 ' .
+                    'otherwise (lossy/mixed). Only relevant for animated images, ' .
                     'and only supported by some converters (ie cwebp, vips). Note that gif2webp ' .
                     'automatically enforces its kmin/kmax restrictions (kmin < kmax, ' .
                     'kmin >= kmax/2 + 1, kmax - kmin <= 30)',

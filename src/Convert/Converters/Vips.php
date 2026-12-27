@@ -196,14 +196,14 @@ class Vips extends AbstractConverter
         }
 
         // Keyframe intervals for animated output (introduced together with
-        // "mixed" in libvips 8.13; on older builds the webpsave() fallback
-        // below strips them). Null (the default) keeps libvips' own default
-        // (keyframes disabled)
-        if ($this->options['kmin'] !== null) {
-            $options['kmin'] = $this->options['kmin'];
-        }
-        if ($this->options['kmax'] !== null) {
-            $options['kmax'] = $this->options['kmax'];
+        // "mixed" in libvips 8.13, hence the supportsMixedEncoding() version
+        // gate; on older builds they are not passed at all). Unset options
+        // resolve to webp-convert's own encoding-dependent defaults - note
+        // this deliberately differs from libvips' native default (keyframes
+        // disabled), so the policy is consistent across converters
+        if ($this->isAnimatedGifSource() && $this->supportsMixedEncoding()) {
+            $options['kmin'] = $this->getEffectiveKmin();
+            $options['kmax'] = $this->getEffectiveKmax();
         }
 
         // Only set the following options if they differ from the default of vipslib

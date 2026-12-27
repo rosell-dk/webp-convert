@@ -249,9 +249,9 @@ class CwebpTest extends CompatibleTestCase
         $this->assertDoesNotMatchRegularExpression2('#-lossy#', $commandLineOptions);
         $this->assertDoesNotMatchRegularExpression2('#-mixed#', $commandLineOptions);
 
-        // kmin/kmax default to null (converter defaults) - no flags unless set
-        $this->assertDoesNotMatchRegularExpression2('#-kmin#', $commandLineOptions);
-        $this->assertDoesNotMatchRegularExpression2('#-kmax#', $commandLineOptions);
+        // Unset kmin/kmax resolve to webp-convert's lossless defaults (9/17)
+        $this->assertMatchesRegularExpression2('#-kmin 9#', $commandLineOptions);
+        $this->assertMatchesRegularExpression2('#-kmax 17#', $commandLineOptions);
 
         // gif2webp supports -near_lossless like cwebp
         $this->assertMatchesRegularExpression2('#-near_lossless 75#', $commandLineOptions);

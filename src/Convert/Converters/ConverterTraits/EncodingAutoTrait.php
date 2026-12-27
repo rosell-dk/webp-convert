@@ -61,6 +61,41 @@ trait EncodingAutoTrait
     }
 
     /**
+     * Effective kmin (minimum frames between keyframes in animated WebP).
+     *
+     * When the "kmin" option is not set (null), webp-convert provides its own
+     * default rather than leaving the choice to each converter, so the
+     * keyframe policy is consistent no matter which converter ends up
+     * converting: 9 for lossless encoding, 3 otherwise (lossy and mixed).
+     * These mirror libwebp's own defaults (gif2webp, ImageMagick's coder).
+     *
+     * @return integer
+     */
+    protected function getEffectiveKmin()
+    {
+        $options = $this->getOptions();
+        if (!is_null($options['kmin'])) {
+            return $options['kmin'];
+        }
+        return ($options['encoding'] == 'lossless') ? 9 : 3;
+    }
+
+    /**
+     * Effective kmax (maximum frames between keyframes in animated WebP).
+     * See ::getEffectiveKmin() - defaults to 17 for lossless, 5 otherwise.
+     *
+     * @return integer
+     */
+    protected function getEffectiveKmax()
+    {
+        $options = $this->getOptions();
+        if (!is_null($options['kmax'])) {
+            return $options['kmax'];
+        }
+        return ($options['encoding'] == 'lossless') ? 17 : 5;
+    }
+
+    /**
      * Whether the current conversion should use mixed encoding: encoding is
      * "auto", the encoding-auto-mixed option is enabled, the source is a GIF
      * and this converter supports mixed encoding. In that case the two-pass

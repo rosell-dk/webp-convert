@@ -95,18 +95,18 @@ Controls how `encoding: "auto"` is interpreted when converting a GIF. By default
 ### `kmin`
 ```
 Type:          integer (or null)
-Default:       null (each converter's own default is used)
+Default:       null (webp-convert's encoding-dependent default: 9 for lossless, 3 otherwise)
 Supported by:  cwebp, vips (animated images only; vips requires libvips >= 8.13)
 ```
-Minimum number of frames between keyframes (independently decodable frames) in an animated WebP. Lower values insert keyframes more often, improving decoding/seeking performance at the cost of file size. Maps to gif2webp's `-kmin` flag and libvips webpsave's `kmin` option. Converter defaults when unset: gif2webp uses 9 (lossless) / 3 (lossy), libvips disables keyframe insertion. Only relevant for animated images.<br><br>
+Minimum number of frames between keyframes (independently decodable frames) in an animated WebP. Lower values insert keyframes more often, improving decoding/seeking performance at the cost of file size. Maps to gif2webp's `-kmin` flag and libvips webpsave's `kmin` option. `0` means no minimum spacing (the encoder may insert a keyframe at any frame when warranted); it is ignored when `kmax` is 0 or 1. When unset, webp-convert supplies its own default (9 for lossless encoding, 3 for lossy/mixed — mirroring libwebp's policy), so the keyframe policy is consistent across converters; note this deliberately differs from libvips' native default (keyframes disabled). Only relevant for animated images.<br><br>
 
 ### `kmax`
 ```
 Type:          integer (or null)
-Default:       null (each converter's own default is used)
+Default:       null (webp-convert's encoding-dependent default: 17 for lossless, 5 otherwise)
 Supported by:  cwebp, vips (animated images only; vips requires libvips >= 8.13)
 ```
-Maximum number of frames between keyframes in an animated WebP: a new keyframe is forced at least every `kmax` frames. Lower values improve decoding/seeking performance and limit prediction drift, at the cost of file size. Maps to gif2webp's `-kmax` flag and libvips webpsave's `kmax` option. Note that `0` means different things per converter (gif2webp: keyframe insertion off; libvips: every frame a keyframe), and gif2webp automatically enforces its restrictions (`kmin < kmax`, `kmin >= kmax/2 + 1`, `kmax - kmin <= 30`). Converter defaults when unset: gif2webp uses 17 (lossless) / 5 (lossy), libvips disables keyframes. Only relevant for animated images.<br><br>
+Maximum number of frames between keyframes in an animated WebP: a new keyframe is forced at least every `kmax` frames. Lower values improve decoding/seeking performance and limit prediction drift, at the cost of file size. Maps to gif2webp's `-kmax` flag and libvips webpsave's `kmax` option. Special values have the same meaning in all converters (they all end up in libwebp's animation encoder): `0` disables keyframe insertion (only the first frame is a keyframe) and `1` makes every frame a keyframe (`kmin` is then ignored). Note that gif2webp additionally enforces its restrictions (`kmin < kmax`, `kmin >= kmax/2 + 1`, `kmax - kmin <= 30`) automatically; libvips' own documentation describes `0` differently, but libvips passes the value verbatim to libwebp, where the semantics above apply. When unset, webp-convert supplies its own default (17 for lossless encoding, 5 for lossy/mixed), consistent across converters. Only relevant for animated images.<br><br>
 
 ### `ewww-api-key`
 ```
@@ -306,7 +306,7 @@ Type:         string
 Default:      ''
 Supported by: cwebp (GIF sources only)
 ```
-This allows you to set any parameter available for gif2webp in the same way as you would do when executing *gif2webp*. You could ie set it to "-min_size -kmin 3 -kmax 9 -f 30 -mt". Read more about all the available parameters in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp). Parameters passed here are appended after the parameters derived from the other options. This option is separate from *command-line-options* (which is only passed to *cwebp*), because the two binaries accept different parameters: *gif2webp* exits with an error on cwebp parameters it does not know (and vice versa), and some parameters with the same name do not mean the same in the two binaries (ie `-q` also affects lossless encoding speed and size in *gif2webp*).<br><br>
+This allows you to set any parameter available for gif2webp in the same way as you would do when executing *gif2webp*. You could ie set it to "-min_size -f 30 -mt". Read more about all the available parameters in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp). Parameters passed here are appended after the parameters derived from the other options. This option is separate from *command-line-options* (which is only passed to *cwebp*), because the two binaries accept different parameters: *gif2webp* exits with an error on cwebp parameters it does not know (and vice versa), and some parameters with the same name do not mean the same in the two binaries (ie `-q` also affects lossless encoding speed and size in *gif2webp*).<br><br>
 
 ### `rel-path-to-precompiled-binaries`
 ```
