@@ -98,7 +98,23 @@ Type:          boolean
 Default:       false
 Supported by:  cwebp (GIF sources only)
 ```
-When converting an animated GIF to WebP with the *cwebp* converter, handle the loop information in a compatible fashion for Chrome versions prior to M62 and Firefox (the `-loop_compatibility` flag in *gif2webp*). Only relevant when the source is an animated GIF. Read more about the flag in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp).<br><br>
+When converting an animated GIF to WebP with the *cwebp* converter, handle the loop information in a compatible fashion for Chrome versions prior to M62 and Firefox (the `-loop_compatibility` flag in *gif2webp*). Only relevant when the source is an animated GIF. Read more about the flag in [the gif2webp docs](https://developers.google.com/speed/webp/docs/gif2webp). No other converter supports this option (it is a gif2webp-specific workaround; the libwebp mux API has no equivalent).<br><br>
+
+### `kmin`
+```
+Type:          integer (or null)
+Default:       null (each converter's own default is used)
+Supported by:  cwebp, vips (animated images only; vips requires libvips >= 8.13)
+```
+Minimum number of frames between keyframes (independently decodable frames) in an animated WebP. Lower values insert keyframes more often, improving decoding/seeking performance at the cost of file size. Maps to gif2webp's `-kmin` flag and libvips webpsave's `kmin` option. Converter defaults when unset: gif2webp uses 9 (lossless) / 3 (lossy), libvips disables keyframe insertion. Only relevant for animated images.<br><br>
+
+### `kmax`
+```
+Type:          integer (or null)
+Default:       null (each converter's own default is used)
+Supported by:  cwebp, vips (animated images only; vips requires libvips >= 8.13)
+```
+Maximum number of frames between keyframes in an animated WebP: a new keyframe is forced at least every `kmax` frames. Lower values improve decoding/seeking performance and limit prediction drift, at the cost of file size. Maps to gif2webp's `-kmax` flag and libvips webpsave's `kmax` option. Note that `0` means different things per converter (gif2webp: keyframe insertion off; libvips: every frame a keyframe), and gif2webp automatically enforces its restrictions (`kmin < kmax`, `kmin >= kmax/2 + 1`, `kmax - kmin <= 30`). Converter defaults when unset: gif2webp uses 17 (lossless) / 5 (lossy), libvips disables keyframes. Only relevant for animated images.<br><br>
 
 ### `ewww-api-key`
 ```

@@ -92,9 +92,16 @@ Besides the general options, GIF sources have their own option block, mirroring
   `encoding: auto` for GIF sources, and only with converters that support
   mixed encoding (`cwebp`, and `vips` on recent libvips); explicit `lossy`
   and `lossless` are never affected.
-- `loop-compatibility` — use gif2webp's `-loop_compatibility` flag (loop the
-  animation backwards and forwards). Only applies to GIF sources converted
-  with `cwebp`.
+- `loop-compatibility` — use gif2webp's `-loop_compatibility` flag, which
+  handles the loop information compatibly for Chrome versions prior to M62
+  and Firefox. Only applies to GIF sources converted with `cwebp` (it is a
+  gif2webp-specific workaround; no other converter supports it).
+- `kmin` / `kmax` — minimum/maximum number of frames between keyframes
+  (independently decodable frames) in the animated WebP. Lower values
+  improve decoding/seeking performance at the cost of file size. Default
+  `null` keeps each converter's own default. Supported by `cwebp`
+  (gif2webp `-kmin`/`-kmax`) and `vips` (libvips ≥ 8.13); see the audit
+  table below.
 - `gif2webp-command-line-options` — extra command line options passed to the
   `gif2webp` binary. Separate from `command-line-options`, which remains
   cwebp-only (gif2webp rejects unknown cwebp flags).
@@ -102,3 +109,28 @@ Besides the general options, GIF sources have their own option block, mirroring
 The `cwebp` converter uses `gif2webp` for GIF sources; gif2webp binaries are
 bundled and extraction/discovery works like cwebp (including the
 `WEBPCONVERT_GIF2WEBP_PATH` constant to point at your own binary).
+
+## Animation encoding options per converter (audit)
+
+Not every converter exposes every animation encoder knob. This audit
+(December 2026) records what each preserving converter supports natively:
+
+| Option | `cwebp` (gif2webp) | `vips` (libvips webpsave) | `imagick` / `imagemagick` | `ffmpeg` (libwebp_anim) |
+| --- | --- | --- | --- | --- |
+| Mixed per-frame encoding (`encoding-auto-mixed`) | ✅ `-mixed` | ✅ `mixed` (libvips ≥ 8.13) | ❌ no define exists upstream | ❌ not exposed |
+| `kmin` / `kmax` keyframe intervals | ✅ `-kmin` / `-kmax` | ✅ `kmin` / `kmax` (libvips ≥ 8.13) | ❌ hardcoded in the coder (lossless 9/17, lossy 3/5) | ❌ not exposed |
+| Smallest-size mode (`min_size` / minimize size) | ✅ `-min_size` (via `gif2webp-command-line-options`) | ✅ `min_size` option exists in libvips (not yet wired to a general option) | ❌ | ❌ |
+| `loop-compatibility` (old Chrome/Firefox looping) | ✅ `-loop_compatibility` | ❌ | ❌ | ❌ |
+| Loop count & frame delays preserved | ✅ | ✅ (from image metadata) | ✅ | ✅ delays; loop count via the muxer's `-loop` option (we pass the GIF's loop count) |
+
+Notes:
+
+- Mixed encoding and keyframe intervals ultimately exist in libwebp's
+  animation encoder (`WebPAnimEncoderOptions.allow_mixed`, `kmin`, `kmax`);
+  whether a converter can use them depends on whether its frontend exposes
+  them. ImageMagick's WebP coder sets only `verbose` and hardcoded
+  `kmin`/`kmax` — see the comment in `ImageMagick.php` for where to re-check
+  upstream periodically.
+- `min_size` (smallest possible output: keyframe insertion disabled and
+  disposal method chosen per frame for size) is not a general option yet;
+  with `cwebp` it is available today via `gif2webp-command-line-options`.

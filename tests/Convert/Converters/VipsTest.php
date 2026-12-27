@@ -184,8 +184,14 @@ class VipsTest extends TestCase
         try {
             // encoding=auto is the default, and so is encoding-auto-mixed:
             // a single mixed conversion must run (no two-pass selection),
-            // and the animation must be preserved
-            Vips::convert($source, $destination, ['encoding' => 'auto'], $bufferLogger);
+            // and the animation must be preserved. kmin/kmax are passed
+            // along (available since libvips 8.13, guarded by the skip above)
+            Vips::convert(
+                $source,
+                $destination,
+                ['encoding' => 'auto', 'kmin' => 3, 'kmax' => 30],
+                $bufferLogger
+            );
 
             $webp = file_get_contents($destination);
             $this->assertNotFalse($webp);

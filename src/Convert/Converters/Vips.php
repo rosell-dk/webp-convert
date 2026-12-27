@@ -195,6 +195,17 @@ class Vips extends AbstractConverter
             $options['lossless'] = false;
         }
 
+        // Keyframe intervals for animated output (introduced together with
+        // "mixed" in libvips 8.13; on older builds the webpsave() fallback
+        // below strips them). Null (the default) keeps libvips' own default
+        // (keyframes disabled)
+        if ($this->options['kmin'] !== null) {
+            $options['kmin'] = $this->options['kmin'];
+        }
+        if ($this->options['kmax'] !== null) {
+            $options['kmax'] = $this->options['kmax'];
+        }
+
         // Only set the following options if they differ from the default of vipslib
         // This ensures we do not get warning if that property isn't supported
         if ($this->options['smart-subsample'] !== false) {
@@ -274,7 +285,9 @@ class Vips extends AbstractConverter
                     'smart_subsample',
                     'reduction_effort',
                     'preset',
-                    'mixed'
+                    'mixed',
+                    'kmin',
+                    'kmax'
                 ])) {
                     $nameOfPropertyNotFound = $matches[1];
                 }
@@ -301,6 +314,8 @@ class Vips extends AbstractConverter
                         $msg .= ' (It was introduced in vips 8.4)';
                         break;
                     case 'mixed':
+                    case 'kmin':
+                    case 'kmax':
                         $msg .= ' (It was introduced in vips 8.13)';
                         break;
                 }

@@ -249,6 +249,10 @@ class CwebpTest extends CompatibleTestCase
         $this->assertDoesNotMatchRegularExpression2('#-lossy#', $commandLineOptions);
         $this->assertDoesNotMatchRegularExpression2('#-mixed#', $commandLineOptions);
 
+        // kmin/kmax default to null (converter defaults) - no flags unless set
+        $this->assertDoesNotMatchRegularExpression2('#-kmin#', $commandLineOptions);
+        $this->assertDoesNotMatchRegularExpression2('#-kmax#', $commandLineOptions);
+
         // gif2webp supports -near_lossless like cwebp
         $this->assertMatchesRegularExpression2('#-near_lossless 75#', $commandLineOptions);
     }
@@ -266,6 +270,8 @@ class CwebpTest extends CompatibleTestCase
             'encoding' => 'auto',
             'encoding-auto-mixed' => true,
             'loop-compatibility' => true,
+            'kmin' => 3,
+            'kmax' => 30,
             // These are cwebp-only and must be ignored (with a log line) for gif2webp
             'preset' => 'picture',
             'size-in-percentage' => 55,
@@ -284,6 +290,10 @@ class CwebpTest extends CompatibleTestCase
 
         // Loop compatibility maps to the gif2webp flag of the same name
         $this->assertMatchesRegularExpression2('#-loop_compatibility#', $commandLineOptions);
+
+        // Keyframe intervals map to the gif2webp flags
+        $this->assertMatchesRegularExpression2('#-kmin 3#', $commandLineOptions);
+        $this->assertMatchesRegularExpression2('#-kmax 30#', $commandLineOptions);
 
         // cwebp-only options must not be passed along
         $this->assertDoesNotMatchRegularExpression2('#-preset#', $commandLineOptions);

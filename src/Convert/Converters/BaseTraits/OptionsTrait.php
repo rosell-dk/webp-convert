@@ -122,6 +122,44 @@ trait OptionsTrait
                     'advanced' => true,
                 ]
             ]],
+            ['kmin', 'int', [
+                'title' => 'Keyframe interval minimum (animation)',
+                'description' =>
+                    'Minimum number of frames between keyframes when encoding an animated WebP ' .
+                    '(keyframe = independently decodable frame). Lower values insert keyframes more ' .
+                    'often, which improves decoding/seeking performance at the cost of file size. ' .
+                    'By default (null), each converter\'s own default is used (gif2webp: 9 for lossless ' .
+                    'and 3 for lossy; libvips: keyframes disabled). Only relevant for animated images, ' .
+                    'and only supported by some converters (ie cwebp, vips)',
+                'default' => null,
+                'allow-null' => true,
+                'minimum' => 0,
+                'ui' => [
+                    'component' => 'number',
+                    'advanced' => true,
+                ]
+            ]],
+            ['kmax', 'int', [
+                'title' => 'Keyframe interval maximum (animation)',
+                'description' =>
+                    'Maximum number of frames between keyframes when encoding an animated WebP ' .
+                    '(keyframe = independently decodable frame). A new keyframe is forced at least ' .
+                    'every "kmax" frames; lower values improve decoding/seeking performance and limit ' .
+                    'prediction drift, at the cost of file size. 0 is converter-specific (gif2webp: ' .
+                    'turns keyframe insertion off; libvips: every frame a keyframe). By default ' .
+                    '(null), each converter\'s own default is used (gif2webp: 17 for lossless and 5 ' .
+                    'for lossy; libvips: keyframes disabled). Only relevant for animated images, ' .
+                    'and only supported by some converters (ie cwebp, vips). Note that gif2webp ' .
+                    'automatically enforces its kmin/kmax restrictions (kmin < kmax, ' .
+                    'kmin >= kmax/2 + 1, kmax - kmin <= 30)',
+                'default' => null,
+                'allow-null' => true,
+                'minimum' => 0,
+                'ui' => [
+                    'component' => 'number',
+                    'advanced' => true,
+                ]
+            ]],
             ['loop-compatibility', 'boolean', [
                 'title' => 'Loop compatibility',
                 'description' =>
