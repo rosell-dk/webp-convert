@@ -56,8 +56,13 @@ jobs:
     - name: Verify ImageMagick and WebP support
       shell: bash
       run: |
-        magick -version
-        magick -list format | grep -i webp
+        if command -v magick > /dev/null; then
+          IM=magick
+        else
+          IM=convert
+        fi
+        $IM -version
+        $IM -list format | grep -i webp
 
     - name: Validate composer.json
       run: composer validate --strict
