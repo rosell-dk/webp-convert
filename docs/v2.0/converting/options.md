@@ -367,6 +367,28 @@ Alternative 1: Disabling the "cwebp-try-supplied-binary-for-os" option thus avoi
 
 Alternative 2: If you set an environment variable called "WEBPCONVERT_CWEBP_PATH" (or define a "WEBPCONVERT_CWEBP_PATH" variable in PHP), cwebp will simply execute the binary found at that path and not examine other alternatives. Also, there will be no hash check either. Doing so however makes your system a little bit less secure - exactly because it bypasses the hash-checking. If some security whole allows an attacker to upload a binary, replacing the one set like this, an attacker would then have a way to have that binary executed. Here is how you define the variable in PHP: `define("WEBPCONVERT_CWEBP_PATH", "/path/to/working/cwebp/for/example/one/in/src/Convert/Converters/Binaries/dir");`. Also beware that by doing this, you will need to update your code in order to take advantage of future cwebp releases. For GIF conversions, the same applies to gif2webp with the "WEBPCONVERT_GIF2WEBP_PATH" variable.
 
+## imagemagick options
+Options unique to the "imagemagick" converter
+
+### `try-common-system-paths`
+```
+Type:         boolean
+Default:      true
+Supported by: imagemagick
+```
+If set, the converter will search common system paths for ImageMagick binaries such as `magick` and `convert`. A candidate is used only when its `-version` command exits successfully and identifies itself as ImageMagick.
+
+## graphicsmagick options
+Options unique to the "graphicsmagick" converter
+
+### `try-common-system-paths`
+```
+Type:         boolean
+Default:      true
+Supported by: graphicsmagick
+```
+If set, the converter will search common system paths for `gm`. A candidate is used only when its `-version` command exits successfully and identifies itself as GraphicsMagick.
+
 ## stack options
 Options unique to the "stack" converter
 

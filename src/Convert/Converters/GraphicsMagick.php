@@ -5,6 +5,7 @@ namespace WebPConvert\Convert\Converters;
 use WebPConvert\Convert\Converters\AbstractConverter;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
+use LocateBinaries\LocateBinaries;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
@@ -42,19 +43,88 @@ class GraphicsMagick extends AbstractConverter
     public function getUniqueOptions($imageType)
     {
         return OptionFactory::createOptions([
-            self::niceOption()
+            self::niceOption(),
+            ['try-common-system-paths', 'boolean', [
+                'title' => 'Try locating GraphicsMagick in common system paths',
+                'description' => 'If set, the converter will look for a GraphicsMagick "gm" binary ' .
+                    'in common system locations. ' .
+                    'Candidates are used only after verifying that they identify as GraphicsMagick.',
+                'default' => true,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true
+                ]
+            ]]
         ]);
+    }
+
+    private $binaryPath = null;
+
+    /**
+     * Check whether a candidate identifies as GraphicsMagick.
+     *
+     * @param  string $candidate  Binary name or path to check
+     * @return bool
+     */
+    private function isGraphicsMagickBinary($candidate)
+    {
+        ExecWithFallback::exec($candidate . ' -version 2>&1', $output, $returnCode);
+        return $this->isGraphicsMagickVersionOutput($output, $returnCode);
+    }
+
+    /**
+     * @param  mixed $output     Command output
+     * @param  int   $returnCode Command return code
+     * @return bool
+     */
+    private function isGraphicsMagickVersionOutput($output, $returnCode)
+    {
+        if (($returnCode != 0) || (!is_array($output)) || (count($output) == 0)) {
+            return false;
+        }
+        return (stripos(implode("\n", $output), 'GraphicsMagick') !== false);
+    }
+
+    /**
+     * @param  array         $candidates  Binary names/paths, in preference order
+     * @param  callable|null $verifier    Optional verification callable
+     * @return string|null
+     */
+    private function selectGraphicsMagickBinary($candidates, $verifier = null)
+    {
+        if (is_null($verifier)) {
+            $verifier = [$this, 'isGraphicsMagickBinary'];
+        }
+        foreach ($candidates as $candidate) {
+            if (call_user_func($verifier, $candidate)) {
+                return $candidate;
+            }
+        }
+        return null;
     }
 
     private function getPath()
     {
+        if (!is_null($this->binaryPath)) {
+            return $this->binaryPath;
+        }
         if (defined('WEBPCONVERT_GRAPHICSMAGICK_PATH')) {
-            return constant('WEBPCONVERT_GRAPHICSMAGICK_PATH');
+            $this->binaryPath = constant('WEBPCONVERT_GRAPHICSMAGICK_PATH');
+            return $this->binaryPath;
         }
         if (!empty(getenv('WEBPCONVERT_GRAPHICSMAGICK_PATH'))) {
-            return getenv('WEBPCONVERT_GRAPHICSMAGICK_PATH');
+            $this->binaryPath = getenv('WEBPCONVERT_GRAPHICSMAGICK_PATH');
+            return $this->binaryPath;
         }
-        return 'gm';
+
+        $candidates = [];
+        if ($this->options['try-common-system-paths']) {
+            $candidates = LocateBinaries::locateInCommonSystemPaths('gm');
+        }
+        $candidates[] = 'gm';
+        $selected = $this->selectGraphicsMagickBinary($candidates);
+        $this->binaryPath = (!is_null($selected) ? $selected : 'gm');
+        return $this->binaryPath;
     }
 
     public function isInstalled()
