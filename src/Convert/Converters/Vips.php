@@ -118,6 +118,18 @@ class Vips extends AbstractConverter
             $this->logLn('vipslib version: ' . vips_version());
         }
         $this->logLn('vips extension version: ' . phpversion('vips'));
+
+        // libvips' pngload cannot load multiple APNG frames (it has no "n"
+        // option like gifload, and exposes no page metadata), so an APNG
+        // would silently become a static WebP unless a static result is
+        // acceptable. Animated GIFs are unaffected: they use the multi-page
+        // load and the ANIM post-check in doActualConvert().
+        if ($this->isAnimatedPngSource()) {
+            $this->checkAnimationLossIsAllowed(
+                'Vips cannot preserve animation when converting APNG images ' .
+                '(libvips pngload only loads the first frame)'
+            );
+        }
     }
 
     /**

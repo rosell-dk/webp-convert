@@ -89,6 +89,17 @@ class Imagick extends AbstractConverter
                 }
                 break;
         }
+
+        // ImageMagick's PNG coder exposes only the default image of an APNG
+        // (getNumberImages() === 1), so an APNG would silently become a
+        // static WebP unless a static result is acceptable. Animated GIFs
+        // are unaffected: they use the multi-frame path in doActualConvert().
+        if ($this->isAnimatedPngSource()) {
+            $this->checkAnimationLossIsAllowed(
+                'Imagick cannot preserve animation when converting APNG images ' .
+                '(ImageMagick\'s PNG coder only exposes the first frame)'
+            );
+        }
     }
 
     /**

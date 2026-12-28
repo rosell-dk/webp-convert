@@ -9,9 +9,7 @@ use WebPConvert\Convert\Converters\AbstractConverter;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
-use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
-use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Options\OptionFactory;
 
 //use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\TargetNotFoundException;
@@ -164,46 +162,13 @@ class GraphicsMagick extends AbstractConverter
      */
     public function checkConvertability()
     {
-        if ($this->getMimeTypeOfSource() != 'image/gif') {
-            return;
-        }
-
-        try {
-            $isAnimated = GifInfo::isAnimated($this->source);
-        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
-            // GifInfo throws the helpers InvalidInputException, which the Stack does not
-            // catch as a conversion failure - translate it, so the Stack can fall back
-            throw new InvalidInputException(
-                'Failed to inspect the GIF source',
-                'The GIF source could not be inspected for animation: ' . $e->getMessage()
-            );
-        }
-
-        if (!$isAnimated) {
-            return;
-        }
-
-        if ($this->allGifFramesIdentical()) {
-            $this->logLn(
-                'Note: All frames of the GIF are identical, so a static WebP is visually ' .
-                'equivalent to the animation'
-            );
-            return;
-        }
-
-        $msg = 'GraphicsMagick cannot preserve animation when converting GIFs ' .
-            '(its WebP encoder only writes a single frame)';
-        if (!empty($this->options['allow-animation-loss'])) {
-            $this->logLn(
-                'Warning: ' . $msg . '. The resulting WebP will be static (first frame only). ' .
-                'Continuing because allow-animation-loss is true'
-            );
-        } else {
-            throw new SystemRequirementsNotMetException(
-                $msg . '. If you would prefer converting only the first frame, ' .
-                'set the allow-animation-loss option to true, or use another converter'
-            );
-        }
+        // GraphicsMagick's WebP encoder only writes a single frame, so an
+        // animated GIF or APNG would lose its animation unless a static result
+        // is acceptable (see AbstractConverter::checkAnimationLossIsAllowed())
+        $this->checkAnimationLossIsAllowed(
+            'GraphicsMagick cannot preserve animation ' .
+            '(its WebP encoder only writes a single frame)'
+        );
     }
 
     /**
