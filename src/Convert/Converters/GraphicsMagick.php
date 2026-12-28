@@ -2,16 +2,17 @@
 
 namespace WebPConvert\Convert\Converters;
 
+use ExecWithFallback\ExecWithFallback;
+use LocateBinaries\LocateBinaries;
+
 use WebPConvert\Convert\Converters\AbstractConverter;
 use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Converters\ConverterTraits\ExecTrait;
-use LocateBinaries\LocateBinaries;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Options\OptionFactory;
-use ExecWithFallback\ExecWithFallback;
 
 //use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\TargetNotFoundException;
 

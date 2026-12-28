@@ -56,4 +56,41 @@ class GraphicsMagickBinaryTest extends TestCase
         $this->assertTrue(strpos($source, '$this->selectGraphicsMagickBinary($candidates)') !== false);
         $this->assertTrue(strpos($source, '$this->binaryPath = (!is_null($selected) ? $selected : \'gm\');') !== false);
     }
+
+    public function testTryCommonSystemPathsDefaultsToTrue()
+    {
+        $options = $this->getExposer()->getOptions();
+        $this->assertArrayHasKey('try-common-system-paths', $options);
+        $this->assertTrue($options['try-common-system-paths']);
+    }
+
+    public function testTryCommonSystemPathsCanBeDisabled()
+    {
+        $source = ImageMagickTest::getImagePath('test.jpg');
+        $destination = ImageMagickTest::getImagePath('test.jpg.webp');
+        $converter = new GraphicsMagick($source, $destination, [
+            'graphicsmagick-try-common-system-paths' => false,
+        ]);
+        $options = (new GraphicsMagickExposer($converter))->getOptions();
+        $this->assertFalse($options['try-common-system-paths']);
+    }
+
+    public function testGetPathConsultsTryCommonSystemPathsOption()
+    {
+        $source = file_get_contents(realpath(__DIR__ . '/../../../src/Convert/Converters/GraphicsMagick.php'));
+        $this->assertTrue(
+            strpos($source, "if (\$this->options['try-common-system-paths'])") !== false,
+            "getPath() must only search common system paths when the option is enabled (#381)"
+        );
+    }
+
+    public function testGetPathCachesSelectedBinary()
+    {
+        $exposer = $this->getExposer();
+        $this->assertNull($exposer->getBinaryPath());
+        $first = $exposer->getPath();
+        $this->assertNotEmpty($first);
+        $this->assertSame($first, $exposer->getBinaryPath());
+        $this->assertSame($first, $exposer->getPath());
+    }
 }

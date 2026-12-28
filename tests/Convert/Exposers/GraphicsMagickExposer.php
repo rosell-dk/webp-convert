@@ -13,4 +13,14 @@ class GraphicsMagickExposer extends AbstractConverterExposer
     {
         return $this->callPrivateFunction('isGraphicsMagickVersionOutput', null, $output, $returnCode);
     }
+
+    public function getPath()
+    {
+        return $this->callPrivateFunction('getPath');
+    }
+
+    public function getBinaryPath()
+    {
+        return $this->getPrivateProperty('binaryPath');
+    }
 }
