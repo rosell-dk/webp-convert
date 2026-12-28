@@ -7,6 +7,7 @@ use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperationalExcep
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInput\ConverterNotFoundException;
 use WebPConvert\Tests\Convert\TestConverters\AnimatedPreservingConverter;
 use WebPConvert\Tests\Convert\TestConverters\StaticOnlyAnimatedGifConverter;
+use WebPConvert\Tests\Convert\TestConverters\StaticOnlyAnimatedPngConverter;
 
 use PHPUnit\Framework\TestCase;
 
@@ -110,6 +111,114 @@ class StackTest extends TestCase
 
             $this->assertSame('STATIC-WEBP', file_get_contents($destination));
             $this->assertSame(1, StaticOnlyAnimatedGifConverter::$attempts);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    private function animatedPngDestination()
+    {
+        $source = self::getImagePath('animated-two-colors.png');
+        return [$source, $source . '.' . uniqid('', true) . '.webp'];
+    }
+
+    public function testAnimatedPngPreservationIsTriedBeforeAcceptingAnimationLoss()
+    {
+        // APNG analogue of the GIF test: with preserve-animation=true and
+        // allow-animation-loss=true, a static-only converter early in the
+        // stack must not grab the conversion when a later converter can
+        // preserve the animation.
+        StaticOnlyAnimatedPngConverter::$attempts = 0;
+        AnimatedPreservingConverter::$attempts = 0;
+        list($source, $destination) = $this->animatedPngDestination();
+
+        try {
+            Stack::convert($source, $destination, [
+                'converters' => [
+                    '\\WebPConvert\\Tests\\Convert\\TestConverters\\StaticOnlyAnimatedPngConverter',
+                    '\\WebPConvert\\Tests\\Convert\\TestConverters\\AnimatedPreservingConverter',
+                ],
+                'preserve-animation' => true,
+                'allow-animation-loss' => true,
+            ]);
+
+            $this->assertSame('ANIMATED-WEBP', file_get_contents($destination));
+            $this->assertSame(0, StaticOnlyAnimatedPngConverter::$attempts);
+            $this->assertSame(1, AnimatedPreservingConverter::$attempts);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedPngFallsBackToStaticOnlyConverterWhenPreservationIsImpossible()
+    {
+        StaticOnlyAnimatedPngConverter::$attempts = 0;
+        list($source, $destination) = $this->animatedPngDestination();
+
+        try {
+            Stack::convert($source, $destination, [
+                'converters' => [
+                    '\\WebPConvert\\Tests\\Convert\\TestConverters\\StaticOnlyAnimatedPngConverter',
+                ],
+                'preserve-animation' => true,
+                'allow-animation-loss' => true,
+            ]);
+
+            $this->assertSame('STATIC-WEBP', file_get_contents($destination));
+            $this->assertSame(1, StaticOnlyAnimatedPngConverter::$attempts);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedPngWithPreserveAnimationFalseUsesStaticOnlyConverterDirectly()
+    {
+        // Deliberate static: no preservation attempt, no failure.
+        StaticOnlyAnimatedPngConverter::$attempts = 0;
+        AnimatedPreservingConverter::$attempts = 0;
+        list($source, $destination) = $this->animatedPngDestination();
+
+        try {
+            Stack::convert($source, $destination, [
+                'converters' => [
+                    '\\WebPConvert\\Tests\\Convert\\TestConverters\\StaticOnlyAnimatedPngConverter',
+                    '\\WebPConvert\\Tests\\Convert\\TestConverters\\AnimatedPreservingConverter',
+                ],
+                'preserve-animation' => false,
+            ]);
+
+            $this->assertSame('STATIC-WEBP', file_get_contents($destination));
+            $this->assertSame(1, StaticOnlyAnimatedPngConverter::$attempts);
+            $this->assertSame(0, AnimatedPreservingConverter::$attempts);
+        } finally {
+            if (file_exists($destination)) {
+                unlink($destination);
+            }
+        }
+    }
+
+    public function testAnimatedPngWithPreserveAnimationUnsetKeepsStaticDefault()
+    {
+        // Until the announced default flip, an unset preserve-animation for
+        // PNG keeps the historical behaviour: static first frame, no failure.
+        StaticOnlyAnimatedPngConverter::$attempts = 0;
+        list($source, $destination) = $this->animatedPngDestination();
+
+        try {
+            Stack::convert($source, $destination, [
+                'converters' => [
+                    '\\WebPConvert\\Tests\\Convert\\TestConverters\\StaticOnlyAnimatedPngConverter',
+                ],
+            ]);
+
+            $this->assertSame('STATIC-WEBP', file_get_contents($destination));
+            $this->assertSame(1, StaticOnlyAnimatedPngConverter::$attempts);
         } finally {
             if (file_exists($destination)) {
                 unlink($destination);

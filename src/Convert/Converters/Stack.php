@@ -206,19 +206,24 @@ class Stack extends AbstractConverter
         // accept losing it when preservation is not achievable. Passing the
         // option unchanged to every converter would let a static-only converter
         // early in the stack produce a static WebP even though a later converter
-        // could have preserved the animation. So for animated GIFs (with
-        // non-identical frames - identical frames lose nothing) where animation
-        // loss is allowed, run a first pass with allow-animation-loss forced to
-        // false for every converter, and only re-run with it honoured when no
-        // converter managed to preserve the animation.
+        // could have preserved the animation. So for animated sources (GIF or
+        // APNG, with non-identical frames - identical frames lose nothing)
+        // where animation loss is allowed *and* preservation is (effectively)
+        // requested, run a first pass with allow-animation-loss forced to false
+        // for every converter, and only re-run with it honoured when no
+        // converter managed to preserve the animation. When preservation is
+        // not requested (preserve-animation resolved to false, which is still
+        // the default for APNG), no protection pass is needed: a static result
+        // is the expected outcome.
         $acceptAnimationLoss = !empty($this->options['allow-animation-loss']);
         $protectAnimation = $acceptAnimationLoss
-            && $this->isAnimatedGifSource()
-            && !$this->allGifFramesIdentical();
+            && $this->getEffectivePreserveAnimation()
+            && $this->isAnimatedSource()
+            && !$this->allSourceFramesIdentical();
 
         if ($protectAnimation) {
             $this->logLn(
-                'Animated GIF detected and allow-animation-loss is true: trying all converters ' .
+                'Animated source detected and allow-animation-loss is true: trying all converters ' .
                 'with animation preservation required first. Animation loss will only be accepted ' .
                 'if none of the converters can preserve the animation'
             );
@@ -259,8 +264,9 @@ class Stack extends AbstractConverter
      * @param  array    $defaultConverterOptions Options explicitly set on the stack, passed to every converter
      * @param  array    $options                 The stack's options
      * @param  boolean  $forceDisallowAnimationLoss  When true, allow-animation-loss is forced to false
-     *                                                for every converter (first pass of the two-pass
-     *                                                animated GIF handling in ::doActualConvert())
+     *                                                (and preserve-animation to true) for every converter
+     *                                                (first pass of the two-pass animated-source handling
+     *                                                in ::doActualConvert())
      * @param  boolean  $anyRuntimeErrors        Set to true when a converter fails with a runtime error
      * @return boolean  True when a converter succeeded (the destination now holds the result)
      */
@@ -287,9 +293,10 @@ class Stack extends AbstractConverter
             $converterOptions = array_merge($defaultConverterOptions, $converterOptions);
 
             if ($forceDisallowAnimationLoss) {
-                // First pass of the two-pass animated GIF handling: no converter
+                // First pass of the two-pass animated-source handling: no converter
                 // may accept animation loss yet, not even via per-converter options
                 $converterOptions['allow-animation-loss'] = false;
+                $converterOptions['preserve-animation'] = true;
             }
             /*
             if ($converterId != 'stack') {
