@@ -100,13 +100,26 @@ Effective-preservation decision, in one place (helper on `AbstractConverter`):
      ignoring delays/sequence numbers. Differing dispose/blend → not identical.
    - Malformed input throws `InvalidInputException`, callers catch and treat
      as not animated (same pattern as `GifInfo`/`isAnimatedGifSource()`).
-2. **Verify uncertain converters** before gating them:
-   - vips: does `vips_image_new_from_file($src, ['n' => -1])` expose APNG
-     frames/delays, and does `webpsave` then write animated WebP?
-   - imagick/imagemagick: confirm no supported build exposes APNG frames
-     (7.1.1 did not); if confirmed, static-only for APNG.
-   - ewww/wpc: not testable locally; post-check results like GIF, reject
-     explicitly if the service cannot preserve.
+2. **Verify uncertain converters** before gating them — **done** (2026-12-28,
+   Docker: libvips 8.16.1 / php-vips 1.0.13, ImageMagick 7.1.1-43 / imagick
+   3.8.1, GraphicsMagick, ffmpeg 7.1.6):
+   - **vips: static-only for APNG.** `pngload` has no `n` property at all
+     (`pngload: no property named 'n'`; `gifload` accepts `n`), and exposes no
+     `n-pages`/`page-height`/`loop`/`delay` metadata. Loading with `n=-1`
+     works for the GIF control and produces animated WebP; for APNG there is
+     no multi-page load to attempt. Gate APNG like the static-only group.
+   - **imagick/imagemagick: static-only for APNG, confirmed.** `identify`
+     reports a single PNG image; Imagick `getNumberImages() === 1`;
+     coalesce/writeImages produce static WebP (GIF control produces animated).
+   - **graphicsmagick: static-only, confirmed** (`gm identify` → 1 image).
+   - **ffmpeg: preserves.** Its `apng` demuxer reads the file natively and
+     the existing converter path already emitted an animated WebP in the
+     probe; loop count will be passed explicitly from `PngInfo` (step 6).
+   - Exploding APNG frames via a helper tool (e.g. ffmpeg) inside the
+     vips/imagick converters was considered and rejected: converters stay
+     single-strategy; the Stack's fallback is the mechanism.
+   - ewww/wpc: still not testable locally; post-check results like GIF,
+     reject explicitly if the service cannot preserve.
 3. **`AbstractConverter`**: add `isAnimatedPngSource()` /
    `allPngFramesIdentical()` alongside the GIF helpers (or generalise to an
    animated-source dispatch), plus the effective-`preserve-animation`
@@ -122,9 +135,10 @@ Effective-preservation decision, in one place (helper on `AbstractConverter`):
      `Cwebp` (cwebp cannot read APNG; `gif2webp` is GIF-only).
    - `FFMpeg`: extend `libwebp_anim` + loop handling to APNG, loop count from
      `PngInfo`; extend the `ANIM` post-check.
-   - `Vips`, `Imagick`, `ImageMagick`: preserving path if step 2 allows,
-     otherwise static-only gate; either way add the `ANIM` post-check so a
-     static result is never accepted silently when preservation is required.
+   - `Vips`, `Imagick`, `ImageMagick`: static-only gates for APNG (per step 2
+     findings); the `ANIM` post-check still applies where a preserving path
+     exists for GIF, so a static result is never accepted silently when
+     preservation is required.
    - `Ewww`, `Wpc`: `ANIM` post-check / explicit rejection as for GIF.
    - Check the `EncodingAutoTrait` (lossy/lossless double conversion)
      interacts with the new gates for APNG.
@@ -165,6 +179,5 @@ Effective-preservation decision, in one place (helper on `AbstractConverter`):
 
 - Target release for flipping the PNG `preserve-animation` default to `true`,
   and exact wording/location of the announcement log note.
-- vips/imagick APNG capability (step 2) — determines preserving vs static-only.
 - Whether `preserve-animation: false` should also suppress the identical-
   frames note (it subsumes it; likely yes).
