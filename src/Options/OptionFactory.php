@@ -4,6 +4,7 @@ namespace WebPConvert\Options;
 
 use WebPConvert\Options\ArrayOption;
 use WebPConvert\Options\BooleanOption;
+use WebPConvert\Options\BooleanOrNullOption;
 use WebPConvert\Options\IntegerOption;
 use WebPConvert\Options\IntegerOrNullOption;
 use WebPConvert\Options\MetadataOption;
@@ -56,7 +57,12 @@ class OptionFactory
                 break;
 
             case 'boolean':
-                $option = new BooleanOption($optionName, $def['default']);
+                if (isset($def['allow-null']) && $def['allow-null']) {
+                    unset($def['allow-null']);
+                    $option = new BooleanOrNullOption($optionName, $def['default']);
+                } else {
+                    $option = new BooleanOption($optionName, $def['default']);
+                }
                 break;
 
             case 'array':

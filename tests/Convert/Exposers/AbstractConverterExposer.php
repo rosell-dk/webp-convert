@@ -58,6 +58,31 @@ class AbstractConverterExposer extends BaseExposer {
         $this->callPrivateFunction('createWritableDestinationFolder', AbstractConverter::class);
     }
 
+    public function isAnimatedPngSource()
+    {
+        return $this->callPrivateFunction('isAnimatedPngSource', AbstractConverter::class);
+    }
+
+    public function allPngFramesIdentical()
+    {
+        return $this->callPrivateFunction('allPngFramesIdentical', AbstractConverter::class);
+    }
+
+    public function isAnimatedSource()
+    {
+        return $this->callPrivateFunction('isAnimatedSource', AbstractConverter::class);
+    }
+
+    public function getEffectivePreserveAnimation()
+    {
+        return $this->callPrivateFunction('getEffectivePreserveAnimation', AbstractConverter::class);
+    }
+
+    public function getAnimationLossAcceptance()
+    {
+        return $this->callPrivateFunction('getAnimationLossAcceptance', AbstractConverter::class);
+    }
+
 /*
     public function getDefaultOptions()
     {

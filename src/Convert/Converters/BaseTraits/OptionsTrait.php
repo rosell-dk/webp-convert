@@ -107,6 +107,27 @@ trait OptionsTrait
                     'advanced' => true,
                 ]
             ]],
+            ['preserve-animation', 'boolean', [
+                'title' => 'Preserve animation',
+                'description' =>
+                    'When converting an animated GIF or animated PNG (APNG), preserve the animation in the ' .
+                    'resulting WebP. Set to false to deliberately produce a static WebP (first frame only): ' .
+                    'converters then do not try to preserve the animation, and the conversion does not fail ' .
+                    'when preservation is not possible. This is different from "allow-animation-loss", which ' .
+                    'only accepts losing the animation as a fallback after preservation was attempted. ' .
+                    'When not set, animated GIFs are preserved by default, while animated PNGs are not ' .
+                    'preserved by default yet (APNGs have always been converted to a static first frame; ' .
+                    'this default will change to preserving in an upcoming release - set this option ' .
+                    'explicitly to control the behaviour now). Can also be set per source type, eg ' .
+                    '["png" => ["preserve-animation" => true]]. ' .
+                    'Only relevant for animated GIF and APNG sources',
+                'default' => null,
+                'allow-null' => true,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true,
+                ]
+            ]],
             ['encoding-auto-mixed', 'boolean', [
                 'title' => 'Mixed encoding for "auto" encoding (GIF)',
                 'description' =>

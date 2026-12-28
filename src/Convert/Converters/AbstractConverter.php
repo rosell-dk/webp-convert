@@ -8,6 +8,7 @@ namespace WebPConvert\Convert\Converters;
 use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Helpers\InputValidator;
 use WebPConvert\Helpers\MimeType;
+use WebPConvert\Helpers\PngInfo;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Converters\BaseTraits\AutoQualityTrait;
 use WebPConvert\Convert\Converters\BaseTraits\DestinationPreparationTrait;
@@ -451,6 +452,138 @@ abstract class AbstractConverter
             );
             return false;
         }
+    }
+
+    /**
+     * Check if the source is an animated PNG (APNG, more than one frame).
+     *
+     * Like the GIF equivalent, a PNG that cannot be inspected is treated as
+     * not animated here - the conversion attempt itself will fail for such a
+     * file.
+     *
+     * @return boolean
+     */
+    protected function isAnimatedPngSource()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/png') {
+            return false;
+        }
+        try {
+            return PngInfo::isAnimated($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The PNG source could not be inspected for animation: ' . $e->getMessage(),
+                'italic'
+            );
+            return false;
+        }
+    }
+
+    /**
+     * Check if all frames of the APNG source are identical (see PngInfo::allFramesIdentical()).
+     *
+     * @return boolean
+     */
+    protected function allPngFramesIdentical()
+    {
+        if ($this->getMimeTypeOfSource() != 'image/png') {
+            return false;
+        }
+        try {
+            return PngInfo::allFramesIdentical($this->source);
+        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+            $this->logLn(
+                'Note: The PNG source could not be inspected for frame identity: ' . $e->getMessage(),
+                'italic'
+            );
+            return false;
+        }
+    }
+
+    /**
+     * Check if the source is an animated GIF or APNG.
+     *
+     * @return boolean
+     */
+    protected function isAnimatedSource()
+    {
+        return $this->isAnimatedGifSource() || $this->isAnimatedPngSource();
+    }
+
+    /**
+     * Check if all frames of the animated source (GIF or APNG) are identical.
+     *
+     * @return boolean
+     */
+    protected function allSourceFramesIdentical()
+    {
+        if ($this->getMimeTypeOfSource() == 'image/gif') {
+            return $this->allGifFramesIdentical();
+        }
+        if ($this->getMimeTypeOfSource() == 'image/png') {
+            return $this->allPngFramesIdentical();
+        }
+        return false;
+    }
+
+    /**
+     * Whether the user explicitly provided the "preserve-animation" option
+     * (directly, via a source-type sub-array such as "png", or via a
+     * converter-prefixed key - all are merged into providedOptions).
+     *
+     * @return boolean
+     */
+    protected function hasExplicitPreserveAnimationOption()
+    {
+        return isset($this->providedOptions['preserve-animation']);
+    }
+
+    /**
+     * Resolve the effective "preserve-animation" setting for this source.
+     *
+     * An explicitly provided option always wins. When it is not set, the
+     * default depends on the source type: animated GIFs are preserved by
+     * default, while animated PNGs are not preserved by default *yet* -
+     * APNG conversion has always produced a static first frame, and flipping
+     * the PNG default will be announced in advance (see
+     * docs/development/animated-png.md, #378).
+     *
+     * @return boolean
+     */
+    protected function getEffectivePreserveAnimation()
+    {
+        if ($this->hasExplicitPreserveAnimationOption()) {
+            return !empty($this->providedOptions['preserve-animation']);
+        }
+        if ($this->getMimeTypeOfSource() == 'image/png') {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Determine whether a static (first-frame) result is acceptable for an
+     * animated source, and why.
+     *
+     * @return string|null  One of "identical-frames" (a static result is
+     *                      visually equivalent), "preserve-animation-disabled"
+     *                      (the user deliberately requested static output),
+     *                      "allow-animation-loss" (the user accepts the loss
+     *                      as a fallback), or null when a static result must
+     *                      not be accepted
+     */
+    protected function getAnimationLossAcceptance()
+    {
+        if ($this->allSourceFramesIdentical()) {
+            return 'identical-frames';
+        }
+        if (!$this->getEffectivePreserveAnimation()) {
+            return 'preserve-animation-disabled';
+        }
+        if (!empty($this->options['allow-animation-loss'])) {
+            return 'allow-animation-loss';
+        }
+        return null;
     }
 
     /**
