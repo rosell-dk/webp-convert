@@ -264,6 +264,24 @@ class Cwebp extends AbstractConverter
         }
     }
 
+    /**
+     * Check if specific file is convertable with current converter / converter settings.
+     *
+     * Animated GIFs are handled by gif2webp (animation preserved). APNGs, on
+     * the other hand, would go through plain cwebp, which only reads the
+     * default (first) PNG image - so gate them like the other static-only
+     * converters unless a static result is acceptable.
+     */
+    public function checkConvertability()
+    {
+        if ($this->isAnimatedPngSource()) {
+            $this->checkAnimationLossIsAllowed(
+                'Cwebp cannot preserve animation when converting APNG images ' .
+                '(cwebp only reads the default PNG image; gif2webp handles GIF images only)'
+            );
+        }
+    }
+
     public function checkOperationality()
     {
         $this->checkOperationalityExecTrait();

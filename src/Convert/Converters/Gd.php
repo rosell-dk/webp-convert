@@ -8,7 +8,6 @@ use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\Syst
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Helpers\ItxtWarning;
-use WebPConvert\Helpers\GifInfo;
 
 /**
  * Convert images to webp using gd extension.
@@ -113,7 +112,6 @@ class Gd extends AbstractConverter
                         'Gd has been compiled without GIF support and can therefore not convert this GIF image.'
                     );
                 }
-                $this->checkGifAnimationLossIsAllowed();
                 break;
 
             case 'image/jpeg':
@@ -123,56 +121,13 @@ class Gd extends AbstractConverter
                     );
                 }
         }
-    }
 
-    /**
-     * Check that converting the GIF source will not silently lose animation.
-     *
-     * Gd only loads the first frame of a GIF, so an animated GIF would become a
-     * static WebP. That is only allowed when the allow-animation-loss option is
-     * true (in which case we log a warning). Otherwise we fail this converter,
-     * so that the Stack can try another converter.
-     *
-     * @throws SystemRequirementsNotMetException  if the GIF is animated and animation loss is not allowed
-     * @throws InvalidInputException  if the GIF could not be inspected for animation
-     */
-    private function checkGifAnimationLossIsAllowed()
-    {
-        try {
-            $isAnimated = GifInfo::isAnimated($this->source);
-        } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
-            // GifInfo throws the helpers InvalidInputException, which the Stack does not
-            // catch as a conversion failure - translate it, so the Stack can fall back
-            throw new InvalidInputException(
-                'Failed to inspect the GIF source',
-                'The GIF source could not be inspected for animation: ' . $e->getMessage()
-            );
-        }
-
-        if (!$isAnimated) {
-            return;
-        }
-
-        if ($this->allGifFramesIdentical()) {
-            $this->logLn(
-                'Note: All frames of the GIF are identical, so a static WebP is visually ' .
-                'equivalent to the animation'
-            );
-            return;
-        }
-
-        $msg = 'Gd cannot preserve animation when converting GIFs (it only loads the first frame)';
-        if (!empty($this->options['allow-animation-loss'])) {
-            $this->logLn(
-                'Warning: ' . $msg . '. The resulting WebP will be static (first frame only). ' .
-                'Continuing because allow-animation-loss is true'
-            );
-        } else {
-            throw new SystemRequirementsNotMetException(
-                $msg . '. If you would prefer converting only the first frame, ' .
-                'set the allow-animation-loss option to true, or use another converter'
-            );
-        }
+        // Gd only loads the first frame, so converting an animated GIF or
+        // APNG would silently lose the animation unless a static result is
+        // acceptable (see AbstractConverter::checkAnimationLossIsAllowed())
+        $this->checkAnimationLossIsAllowed(
+            'Gd cannot preserve animation (it only loads the first frame)'
+        );
     }
 
     /**

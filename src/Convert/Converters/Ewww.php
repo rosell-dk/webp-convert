@@ -141,13 +141,28 @@ class Ewww extends AbstractConverter
         }
     }
 
-    /*
+    /**
+     * Check if specific file is convertable with current converter / converter settings.
+     *
+     * APNG is rejected outright: the EWWW service returns an empty response
+     * for APNG uploads (verified 2026-12-28, #378), which the converter
+     * would otherwise (mis)report as an invalid API key. Rejecting here
+     * fails this converter with a clear message, so the Stack can fall
+     * through to the next converter. Remove this gate if EWWW adds APNG
+     * support.
+     *
+     * @throws ConversionFailedException  if the source is an APNG
+     */
     public function checkConvertability()
     {
-        // check upload limits
-        $this->checkConvertabilityCloudConverterTrait();
+        if ($this->isAnimatedPngSource()) {
+            throw new ConversionFailedException(
+                'Ewww does not support converting animated PNG (APNG) images: ' .
+                'the EWWW service returns an empty response for APNG uploads. ' .
+                'Use another converter for APNG images.'
+            );
+        }
     }
-    */
 
     // Although this method is public, do not call directly.
     // You should rather call the static convert() function, defined in AbstractConverter, which

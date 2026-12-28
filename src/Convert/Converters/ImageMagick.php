@@ -258,6 +258,24 @@ class ImageMagick extends AbstractConverter
     }
 
     /**
+     * Check if specific file is convertable with current converter / converter settings.
+     *
+     * ImageMagick's PNG coder exposes only the default image of an APNG, so
+     * an APNG would silently become a static WebP unless a static result is
+     * acceptable. Animated GIFs are unaffected: they use the coalesce +
+     * ANIM post-check path in doActualConvert().
+     */
+    public function checkConvertability()
+    {
+        if ($this->isAnimatedPngSource()) {
+            $this->checkAnimationLossIsAllowed(
+                'ImageMagick cannot preserve animation when converting APNG images ' .
+                '(ImageMagick\'s PNG coder only exposes the first frame)'
+            );
+        }
+    }
+
+    /**
      * Build command line options
      *
      * @param  string $versionNumber. Ie "6.9.10-23"

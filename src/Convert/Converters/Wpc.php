@@ -622,14 +622,15 @@ class Wpc extends AbstractConverter
     /**
      * Check convertability of Wpc converter.
      *
-     * GIF is rejected outright: the WPC cloud service is itself built on
-     * webp-convert, and no released version of it supports GIF yet -
-     * sending one would only fail on the remote end (or worse, lose the
-     * animation silently). Rejecting here lets the Stack fall through to
-     * the next converter instead. Remove this gate once the cloud service
-     * adds GIF support (see rosell-dk/webp-convert-cloud-service).
+     * GIF and APNG are rejected outright: the WPC cloud service is itself
+     * built on webp-convert, and no released version of it supports GIF or
+     * preserves APNG animation - sending one would only fail on the remote
+     * end (or worse, lose the animation silently). Rejecting here lets the
+     * Stack fall through to the next converter instead. Remove these gates
+     * once the cloud service adds support (see
+     * rosell-dk/webp-convert-cloud-service).
      *
-     * @throws ConversionFailedException  if the source is a GIF, or if the file
+     * @throws ConversionFailedException  if the source is a GIF or APNG, or if the file
      *                                    exceeds the upload limits (cloud trait)
      */
     public function checkConvertability()
@@ -641,6 +642,18 @@ class Wpc extends AbstractConverter
                 'Wpc does not support converting GIF images yet. ' .
                 'The WPC cloud service is built on webp-convert, and current releases of the service ' .
                 'do not support GIF. Use another converter for GIF images.'
+            );
+        }
+
+        // Animated PNG is rejected for the same reason: current releases of
+        // the cloud service do not preserve APNG animation (they would at
+        // best produce a static first frame). Sending one would only fail on
+        // the remote end, or worse, lose the animation silently.
+        if ($this->isAnimatedPngSource()) {
+            throw new ConversionFailedException(
+                'Wpc does not support converting animated PNG (APNG) images yet. ' .
+                'The WPC cloud service is built on webp-convert, and current releases of the service ' .
+                'do not support APNG. Use another converter for APNG images.'
             );
         }
     }

@@ -9,6 +9,7 @@ use WebPConvert\Helpers\GifInfo;
 use WebPConvert\Helpers\InputValidator;
 use WebPConvert\Helpers\MimeType;
 use WebPConvert\Helpers\PngInfo;
+use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
 use WebPConvert\Convert\Converters\BaseTraits\AutoQualityTrait;
 use WebPConvert\Convert\Converters\BaseTraits\DestinationPreparationTrait;
@@ -584,6 +585,92 @@ abstract class AbstractConverter
             return 'allow-animation-loss';
         }
         return null;
+    }
+
+    /**
+     * Gate for converters that can only produce a static (first-frame) result
+     * from an animated source.
+     *
+     * Does nothing when the source is not an animated GIF/APNG, or when a
+     * static result is acceptable (see ::getAnimationLossAcceptance()) - in
+     * the latter cases a note or warning is logged. Otherwise throws, so the
+     * converter fails and the Stack can try another converter.
+     *
+     * Inspection failures are translated to a conversion-failed
+     * InvalidInputException (instead of the helpers' InvalidInputException),
+     * so the Stack catches them as conversion failures and can fall back.
+     *
+     * @param  string  $cannotPreserveMsg  Message describing why this converter cannot preserve animation
+     * @throws \WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException
+     * @throws \WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException
+     * @return void
+     */
+    protected function checkAnimationLossIsAllowed($cannotPreserveMsg)
+    {
+        $mimeType = $this->getMimeTypeOfSource();
+        if ($mimeType == 'image/gif') {
+            $sourceKind = 'GIF';
+            try {
+                $isAnimated = GifInfo::isAnimated($this->source);
+            } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+                throw new \WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException(
+                    'Failed to inspect the GIF source',
+                    'The GIF source could not be inspected for animation: ' . $e->getMessage()
+                );
+            }
+        } elseif ($mimeType == 'image/png') {
+            $sourceKind = 'PNG';
+            try {
+                $isAnimated = PngInfo::isAnimated($this->source);
+            } catch (\WebPConvert\Exceptions\InvalidInputException $e) {
+                throw new \WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException(
+                    'Failed to inspect the PNG source',
+                    'The PNG source could not be inspected for animation: ' . $e->getMessage()
+                );
+            }
+        } else {
+            return;
+        }
+
+        if (!$isAnimated) {
+            return;
+        }
+
+        $acceptance = $this->getAnimationLossAcceptance();
+        if ($acceptance === 'identical-frames') {
+            $this->logLn(
+                'Note: All frames of the ' . $sourceKind . ' are identical, so a static WebP is visually ' .
+                'equivalent to the animation'
+            );
+            return;
+        }
+        if ($acceptance === 'preserve-animation-disabled') {
+            if ($this->hasExplicitPreserveAnimationOption()) {
+                $reason = 'Continuing because preserve-animation is false';
+            } else {
+                $reason = 'Continuing with the current default for PNG sources ' .
+                    '(preserve-animation is not set; the default will change to true in an upcoming release)';
+            }
+            $this->logLn(
+                'Note: ' . $cannotPreserveMsg . '. The resulting WebP will be static (first frame only). ' .
+                $reason
+            );
+            return;
+        }
+        if ($acceptance === 'allow-animation-loss') {
+            $this->logLn(
+                'Warning: ' . $cannotPreserveMsg . '. The resulting WebP will be static (first frame only). ' .
+                'Continuing because allow-animation-loss is true'
+            );
+            return;
+        }
+
+        throw new SystemRequirementsNotMetException(
+            $cannotPreserveMsg . '. If you would prefer converting only the first frame, ' .
+            'set the preserve-animation option to false (deliberate static result), ' .
+            'set the allow-animation-loss option to true (accept loss as a fallback), ' .
+            'or use another converter'
+        );
     }
 
     /**
