@@ -1,6 +1,12 @@
 services:
   test:
     build: .
+    # Import host .env (gitignored) into the container so external-service
+    # tests (ewww, wpc) can use keys such as WEBPCONVERT_EWWW_API_KEY.
+    # required: false keeps the service usable on machines without a .env.
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - .:/app
     working_dir: /app
@@ -11,6 +17,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.gmagick
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - .:/app
     working_dir: /app

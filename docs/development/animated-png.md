@@ -118,8 +118,19 @@ Effective-preservation decision, in one place (helper on `AbstractConverter`):
    - Exploding APNG frames via a helper tool (e.g. ffmpeg) inside the
      vips/imagick converters was considered and rejected: converters stay
      single-strategy; the Stack's fallback is the mechanism.
-   - ewww/wpc: still not testable locally; post-check results like GIF,
-     reject explicitly if the service cannot preserve.
+   - **ewww: does not handle APNG (verified with a real key, 2026-12-28).**
+     GIF converts animated and static PNG converts, but an APNG upload
+     returns HTTP 200 with an empty `text/html` body — confirmed both with
+     the hand-crafted fixture and an ffmpeg-generated APNG. The converter
+     currently surfaces this as a misleading "key is invalid" failure. Gate
+     APNG explicitly in `checkConvertability()` with a clear message instead
+     of uploading (when preservation is required; when a static result is
+     accepted the upload still fails server-side today, so gating outright
+     is the honest behaviour — revisit if EWWW adds APNG support).
+   - **wpc: untestable with the available key** (access denied even for a
+     static PNG; the key must be bound/crypted elsewhere). GIF is already
+     rejected locally in the converter; do the same for APNG until the cloud
+     service (built on webp-convert) supports it.
 3. **`AbstractConverter`**: add `isAnimatedPngSource()` /
    `allPngFramesIdentical()` alongside the GIF helpers (or generalise to an
    animated-source dispatch), plus the effective-`preserve-animation`
